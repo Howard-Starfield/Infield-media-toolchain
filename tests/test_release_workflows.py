@@ -82,6 +82,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         ):
             self.assertIn(script, workflow)
         self.assertIn("actions/upload-artifact@", workflow)
+        self.assertIn(
+            "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1",
+            workflow,
+        )
+        self.assertNotIn("ea165f8d65b6e75b540449e92b4886f43607fa02", workflow)
         self.assertIn("overwrite: false", workflow)
         self.assertIn("retention-days: 14", workflow)
         self.assertIn("actions/attest-build-provenance@", workflow)
