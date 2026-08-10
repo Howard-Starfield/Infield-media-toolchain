@@ -89,6 +89,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("subject-checksums:", workflow)
         self.assertIn("Materialize the stable manifest alias", workflow)
         self.assertIn("$DIST/manifest.json", workflow)
+        self.assertNotIn("DIST: ${{ runner.temp }}", workflow)
+        self.assertNotIn("DOWNLOADS: ${{ runner.temp }}", workflow)
+        self.assertIn(
+            'echo "DIST=$RUNNER_TEMP/infield-toolchain-candidate"', workflow
+        )
+        self.assertIn(
+            'echo "DOWNLOADS=$RUNNER_TEMP/infield-toolchain-downloads"', workflow
+        )
+        self.assertIn('} >> "$GITHUB_ENV"', workflow)
         self.assertIn("cmp --silent", workflow)
         self.assertNotIn("gh release create", workflow)
         self.assertLess(
