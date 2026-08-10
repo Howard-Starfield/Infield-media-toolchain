@@ -40,8 +40,6 @@ jobs:
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}
       TARGET: windows-x86_64
-      DIST: ${{ runner.temp }}/infield-toolchain-candidate
-      DOWNLOADS: ${{ runner.temp }}/infield-toolchain-downloads
     steps:
       - name: Check out the protected source revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -51,6 +49,14 @@ jobs:
 
       - name: Check repository source policy before protected secrets
         run: python3 scripts/check_repository.py
+
+      - name: Configure isolated candidate paths
+        run: |
+          set -euo pipefail
+          {
+            echo "DIST=$RUNNER_TEMP/infield-toolchain-candidate"
+            echo "DOWNLOADS=$RUNNER_TEMP/infield-toolchain-downloads"
+          } >> "$GITHUB_ENV"
 
       - name: Validate the candidate request
         run: |
