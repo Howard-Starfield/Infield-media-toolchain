@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "default_platforms": ["windows-x86_64"],
+  "components": [
+    {
+      "id": "media-core",
+      "version": "N-125907-ga7e72069f1",
+      "depends_on": [],
+      "license": {
+        "spdx": "LGPL-2.1-or-later",
+        "notice": "docs/THIRD_PARTY_NOTICES.md#ffmpeg-and-ffprobe"
+      },
+      "platforms": {
+        "windows-x86_64": {
+          "artifacts": [
+            {
+              "id": "ffmpeg-lgpl-win64",
+              "filename": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip",
+              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip",
+              "sha256": "a74ad9068f12355118111a57111d548882c0a59f2520ad3e65188aa52a02ff9c",
+              "source_package": {
+                "id": "ffmpeg",
+                "name": "FFmpeg",
+                "version": "N-125907-ga7e72069f1",
+                "license": "LGPL-2.1-or-later",
+                "file_license_concluded": "LGPL-2.1-or-later",
+                "notice": "docs/THIRD_PARTY_NOTICES.md#ffmpeg-and-ffprobe",
+                "download_location": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip"
+              },
+              "upstream_checksum": {
+                "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/checksums.sha256",
+                "filename": "checksums.sha256",
+                "expected_entry": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip"
+              },
+              "extract": {
+                "format": "zip",
+                "root": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl",
+                "max_members": 4096,
+                "max_uncompressed_bytes": 805306368,
+                "files": [
+                  { "source": "bin/ffmpeg.exe", "destination": "bin/ffmpeg.exe", "kind": "ffmpeg" },
+                  { "source": "bin/ffprobe.exe", "destination": "bin/ffprobe.exe", "kind": "ffprobe" },
+                  { "source": "LICENSE.txt", "destination": "licenses/ffmpeg-LGPL.txt" }
+                ]
+              }
+            }
+          ],
+          "supplemental_files": []
+        }
+      }
+    },
+    {
+      "id": "web-media",
+      "version": "2026.07.04+deno.2.9.5",
+      "depends_on": ["media-core"],
+      "license": {
+        "spdx": "Unlicense AND MIT",
+        "notice": "docs/THIRD_PARTY_NOTICES.md#yt-dlp-and-deno"
+      },
+      "platforms": {
+        "windows-x86_64": {
+          "artifacts": [
+            {
+              "id": "yt-dlp-win64",
+              "filename": "yt-dlp.exe",
+              "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/yt-dlp.exe",
+              "sha256": "52fe3c26dcf71fbdc85b528589020bb0b8e383155cfa81b64dd447bbe35e24b8",
+              "source_package": {
+                "id": "yt-dlp",
+                "name": "yt-dlp",
+                "version": "2026.07.04",
+                "license": "Unlicense",
+                "file_license_concluded": "NOASSERTION",
+                "notice": "docs/THIRD_PARTY_NOTICES.md#yt-dlp-and-deno",
+                "download_location": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/yt-dlp.exe"
+              },
+              "upstream_checksum": {
+                "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/SHA2-256SUMS",
+                "filename": "SHA2-256SUMS",
+                "expected_entry": "yt-dlp.exe",
+                "signature": {
+                  "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/SHA2-256SUMS.sig",
+                  "key_path": "third_party/keys/yt-dlp-public.key",
+                  "fingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
+                }
+              },
+              "extract": {
+                "format": "direct",
+                "files": [
+                  { "source": "yt-dlp.exe", "destination": "bin/yt-dlp.exe", "kind": "yt_dlp" }
+                ]
+              }
+            },
+            {
+              "id": "deno-win64",
+              "filename": "deno-x86_64-pc-windows-msvc.zip",
+              "url": "https://github.com/denoland/deno/releases/download/v2.9.5/deno-x86_64-pc-windows-msvc.zip",
+              "sha256": "171efab55ac6b9881fd53ee4c20f8bf3bb1340ffc618483746909014db12216a",
+              "source_package": {
+                "id": "deno",
+                "name": "Deno",
+                "version": "2.9.5",
+                "license": "MIT",
+                "file_license_concluded": "MIT",
+                "notice": "docs/THIRD_PARTY_NOTICES.md#yt-dlp-and-deno",
+                "download_location": "https://github.com/denoland/deno/releases/download/v2.9.5/deno-x86_64-pc-windows-msvc.zip"
+              },
+              "upstream_checksum": {
+                "url": "https://github.com/denoland/deno/releases/download/v2.9.5/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+                "filename": "deno-x86_64-pc-windows-msvc.zip.sha256sum",
+                "expected_entry": "deno-x86_64-pc-windows-msvc.zip"
+              },
+              "extract": {
+                "format": "zip",
+                "root": "",
+                "max_members": 128,
+                "max_uncompressed_bytes": 536870912,
+                "files": [
+                  { "source": "deno.exe", "destination": "bin/deno.exe", "kind": "deno" }
+                ]
+              }
+            }
+          ],
+          "supplemental_files": [
+            {
+              "filename": "yt-dlp-LICENSE",
+              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/fdec00e0bf530dc6c3cc7b1dd780e95d9ae460e9/LICENSE",
+              "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+              "destination": "licenses/yt-dlp-LICENSE"
+            },
+            {
+              "filename": "yt-dlp-THIRD_PARTY_LICENSES.txt",
+              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/fdec00e0bf530dc6c3cc7b1dd780e95d9ae460e9/THIRD_PARTY_LICENSES.txt",
+              "sha256": "b085c65586a953cdb4b13c6390d63ec984d66912e4b6a19e66ba3582f2ed104b",
+              "destination": "licenses/yt-dlp-THIRD_PARTY_LICENSES.txt"
+            },
+            {
+              "filename": "deno-LICENSE.md",
+              "url": "https://raw.githubusercontent.com/denoland/deno/17fadf33a8df3af9488b9f42efd1f2290d6dc7a3/LICENSE.md",
+              "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588",
+              "destination": "licenses/deno-LICENSE.md"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

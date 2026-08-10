@@ -1,0 +1,7 @@
+# Source pins, trust semantics, and release automation require owner review.
+* @Howard-Starfield
+/config/sources.json @Howard-Starfield
+/schema/ @Howard-Starfield
+/scripts/ @Howard-Starfield
+/.github/workflows/ @Howard-Starfield
+/keys/ @Howard-Starfield

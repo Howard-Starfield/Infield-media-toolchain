@@ -1,0 +1,46 @@
+name: Validation
+
+on:
+  pull_request:
+  push:
+
+permissions: {}
+
+concurrency:
+  group: validation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  validation:
+    name: Windows Python validation
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+          check-latest: false
+      - name: Validate source pins
+        run: python scripts/validate_sources.py
+      - name: Validate stable manifest example
+        run: python scripts/validate_manifest.py manifests/stable.example.json
+      - name: Validate canary manifest example
+        run: python scripts/validate_manifest.py manifests/canary.example.json
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Audit workflows
+        run: python scripts/audit_workflows.py
+      - name: Check repository source-only contract
+        run: python scripts/check_repository.py
