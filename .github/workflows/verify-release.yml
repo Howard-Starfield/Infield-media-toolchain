@@ -1,0 +1,244 @@
+name: Verify published release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact published SemVer version to verify.
+        required: true
+        type: string
+      channel:
+        description: Published release channel.
+        required: true
+        type: choice
+        options:
+          - canary
+          - stable
+
+permissions: {}
+
+concurrency:
+  group: toolchain-verify-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: release-promotion
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      TARGET: windows-x86_64
+      PUBLISHED_DIR: ${{ runner.temp }}/infield-toolchain-published-release
+      LATEST_MANIFEST_DIR: ${{ runner.temp }}/infield-toolchain-verified-latest-manifest
+    steps:
+      - name: Check out the protected verification workflow revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check protected verification workflow source policy
+        run: python3 scripts/check_repository.py
+
+      - name: Validate the verification request
+        run: |
+          set -euo pipefail
+          python3 - "$VERSION" "$CHANNEL" <<'PY'
+          import re
+          import sys
+
+          version, channel = sys.argv[1:]
+          semver = re.compile(
+              r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              r"(?:-(?:(?:0|[1-9][0-9]*)|(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*))"
+              r"(?:\.(?:(?:0|[1-9][0-9]*)|(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*)))*)?"
+              r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+          )
+          if len(version.encode("utf-8")) > 120 or not semver.fullmatch(version):
+              raise SystemExit("version must be SemVer and no longer than 120 UTF-8 bytes")
+          prerelease = version.split("+", 1)[0].partition("-")[2]
+          if channel == "stable" and prerelease:
+              raise SystemExit("stable verification requires a non-prerelease SemVer version")
+          if channel == "canary" and not prerelease.startswith("canary"):
+              raise SystemExit("canary verification requires a -canary prerelease version")
+          PY
+
+      - name: Read the published lightweight tag
+        id: published_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          retry_api_to_file() {
+            local endpoint="$1"
+            local destination="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if gh api "$endpoint" > "$destination"; then
+                return 0
+              fi
+              if [[ "$attempt" -eq 5 ]]; then
+                echo "::error::GitHub API read failed after $attempt attempts: $endpoint" >&2
+                return 1
+              fi
+              sleep "$attempt"
+            done
+          }
+          tag="v$VERSION"
+          tag_json="$RUNNER_TEMP/published-release-tag.json"
+          retry_api_to_file "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" "$tag_json"
+          python3 - "$tag_json" "$tag" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import re
+          import sys
+
+          value = json.load(open(sys.argv[1], encoding="utf-8"))
+          tag = sys.argv[2]
+          if value.get("ref") != f"refs/tags/{tag}":
+              raise SystemExit("published tag name does not match requested version")
+          target = value.get("object")
+          sha = target.get("sha") if isinstance(target, dict) else None
+          if not isinstance(target, dict) or target.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+              raise SystemExit("published tag must be a lightweight tag at a commit SHA")
+          print(f"target_sha={sha}")
+          PY
+
+      - name: Check out the published tag verifier revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ steps.published_tag.outputs.target_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check published tag verifier source policy before protected secrets
+        run: python3 scripts/check_repository.py
+
+      - name: Download the exact published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PUBLISHED_DIR"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$PUBLISHED_DIR"
+
+      - name: Validate the exact published release and its signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+          TAG_SHA: ${{ steps.published_tag.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          retry_api_to_file() {
+            local endpoint="$1"
+            local destination="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if gh api "$endpoint" > "$destination"; then
+                return 0
+              fi
+              if [[ "$attempt" -eq 5 ]]; then
+                echo "::error::GitHub API read failed after $attempt attempts: $endpoint" >&2
+                return 1
+              fi
+              sleep "$attempt"
+            done
+          }
+          [[ "$TAG_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'published tag SHA is invalid' >&2
+            exit 1
+          }
+          [[ -n "${MANIFEST_SIGNING_KEY_ID:-}" ]] || {
+            echo '::error::MANIFEST_SIGNING_KEY_ID is required in release-promotion.' >&2
+            exit 1
+          }
+          tag="v$VERSION"
+          tag_json="$RUNNER_TEMP/published-release-tag-verified.json"
+          release_json="$RUNNER_TEMP/published-release.json"
+          retry_api_to_file "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" "$tag_json"
+          retry_api_to_file "repos/$GITHUB_REPOSITORY/releases/tags/$tag" "$release_json"
+          python3 scripts/validate_release_publication.py tag \
+            --json "$tag_json" \
+            --expected-sha "$TAG_SHA" \
+            --tag "$tag"
+          python3 scripts/validate_release_publication.py release \
+            --json "$release_json" \
+            --candidate-directory "$PUBLISHED_DIR" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --expect-draft false
+          python3 scripts/validate_candidate.py \
+            --directory "$PUBLISHED_DIR" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --target "$TARGET"
+          python3 scripts/verify_manifest.py \
+            "$PUBLISHED_DIR/infield-media-toolchain-manifest-v$VERSION.json" \
+            --public-key keys/manifest-signing.pub \
+            --expected-key-id "$MANIFEST_SIGNING_KEY_ID"
+
+      - name: Verify stable latest manifest endpoint without mutation
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+        run: |
+          set -euo pipefail
+          retry_api_to_file() {
+            local endpoint="$1"
+            local destination="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if gh api "$endpoint" > "$destination"; then
+                return 0
+              fi
+              if [[ "$attempt" -eq 5 ]]; then
+                echo "::error::GitHub API read failed after $attempt attempts: $endpoint" >&2
+                return 1
+              fi
+              sleep "$attempt"
+            done
+          }
+          retry_asset_to_file() {
+            local asset_id="$1"
+            local destination="$2"
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if gh api \
+                --header 'Accept: application/octet-stream' \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$destination"; then
+                return 0
+              fi
+              if [[ "$attempt" -eq 5 ]]; then
+                echo "::error::GitHub release asset read failed after $attempt attempts: $asset_id" >&2
+                return 1
+              fi
+              sleep "$attempt"
+            done
+          }
+          latest_json="$RUNNER_TEMP/latest-published-release.json"
+          retry_api_to_file "repos/$GITHUB_REPOSITORY/releases/latest" "$latest_json"
+          latest_asset_id="$(python3 scripts/validate_release_publication.py latest \
+            --json "$latest_json" \
+            --expected-version "$VERSION")"
+          [[ "$latest_asset_id" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'latest manifest asset ID is invalid' >&2
+            exit 1
+          }
+          mkdir -p "$LATEST_MANIFEST_DIR"
+          latest_manifest="$LATEST_MANIFEST_DIR/manifest.json"
+          retry_asset_to_file "$latest_asset_id" "$latest_manifest"
+          versioned_manifest="$PUBLISHED_DIR/infield-media-toolchain-manifest-v$VERSION.json"
+          cmp --silent "$latest_manifest" "$versioned_manifest"
+          python3 scripts/verify_manifest.py \
+            "$latest_manifest" \
+            --public-key keys/manifest-signing.pub \
+            --expected-key-id "$MANIFEST_SIGNING_KEY_ID"

@@ -1,0 +1,182 @@
+name: Build release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SemVer version to package (for example, 1.2.3-canary.1).
+        required: true
+        type: string
+      channel:
+        description: Candidate channel.
+        required: true
+        default: canary
+        type: choice
+        options:
+          - canary
+          - stable
+
+permissions: {}
+
+concurrency:
+  group: toolchain-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: release-signing
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      TARGET: windows-x86_64
+      DIST: ${{ runner.temp }}/infield-toolchain-candidate
+      DOWNLOADS: ${{ runner.temp }}/infield-toolchain-downloads
+    steps:
+      - name: Check out the protected source revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check repository source policy before protected secrets
+        run: python3 scripts/check_repository.py
+
+      - name: Validate the candidate request
+        run: |
+          set -euo pipefail
+          python3 - "$VERSION" "$CHANNEL" <<'PY'
+          import re
+          import sys
+
+          version, channel = sys.argv[1:]
+          semver = re.compile(
+              r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              r"(?:-(?:(?:0|[1-9][0-9]*)|(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*))"
+              r"(?:\.(?:(?:0|[1-9][0-9]*)|(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*)))*)?"
+              r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+          )
+          if len(version.encode("utf-8")) > 120 or not semver.fullmatch(version):
+              raise SystemExit("version must be SemVer and no longer than 120 UTF-8 bytes")
+          prerelease = version.split("+", 1)[0].partition("-")[2]
+          if channel == "stable" and prerelease:
+              raise SystemExit("stable candidates require a non-prerelease SemVer version")
+          if channel == "canary" and not prerelease.startswith("canary"):
+              raise SystemExit("canary candidates require a -canary prerelease version")
+          PY
+
+      - name: Require protected signing material
+        env:
+          MANIFEST_SIGNING_KEY: ${{ secrets.MANIFEST_SIGNING_KEY }}
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MANIFEST_SIGNING_KEY:-}" ]]; then
+            echo '::error::MANIFEST_SIGNING_KEY is required in release-signing.' >&2
+            exit 1
+          fi
+          if [[ -z "${MANIFEST_SIGNING_KEY_ID:-}" ]]; then
+            echo '::error::MANIFEST_SIGNING_KEY_ID is required in release-signing.' >&2
+            exit 1
+          fi
+          test -s keys/manifest-signing.pub || {
+            echo '::error::keys/manifest-signing.pub must be a reviewed public key.' >&2
+            exit 1
+          }
+          python3 - "$MANIFEST_SIGNING_KEY_ID" <<'PY'
+          import re
+          import sys
+
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", sys.argv[1]):
+              raise SystemExit("MANIFEST_SIGNING_KEY_ID is invalid")
+          PY
+
+      - name: Validate reviewed source pins
+        run: python3 scripts/validate_sources.py
+
+      - name: Fetch and verify upstream material
+        run: python3 scripts/fetch_sources.py --output "$DOWNLOADS" --platform "$TARGET"
+
+      - name: Package the flat candidate archive
+        run: python3 scripts/package_release.py --downloads "$DOWNLOADS" --output "$DIST" --platform "$TARGET" --version "$VERSION"
+
+      - name: Generate the SPDX SBOM
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_sbom.py \
+            --payload "$DIST/infield-media-toolchain-manifest-v$VERSION.payload.json" \
+            --dist "$DIST" \
+            --target "$TARGET" \
+            --created-at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            --output "$DIST/infield-media-toolchain-v$VERSION.spdx.json"
+
+      - name: Sign the candidate manifest
+        env:
+          MANIFEST_SIGNING_KEY: ${{ secrets.MANIFEST_SIGNING_KEY }}
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/sign_manifest.py \
+            --payload "$DIST/infield-media-toolchain-manifest-v$VERSION.payload.json" \
+            --output "$DIST/infield-media-toolchain-manifest-v$VERSION.json"
+
+      - name: Materialize the stable manifest alias
+        if: inputs.channel == 'stable'
+        run: |
+          set -euo pipefail
+          versioned="$DIST/infield-media-toolchain-manifest-v$VERSION.json"
+          cp -- "$versioned" "$DIST/manifest.json"
+          cmp --silent "$versioned" "$DIST/manifest.json"
+
+      - name: Verify the reviewed manifest signature
+        env:
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_manifest.py \
+            "$DIST/infield-media-toolchain-manifest-v$VERSION.json" \
+            --public-key keys/manifest-signing.pub \
+            --expected-key-id "$MANIFEST_SIGNING_KEY_ID"
+          if [[ "$CHANNEL" == 'stable' ]]; then
+            cmp --silent "$DIST/infield-media-toolchain-manifest-v$VERSION.json" "$DIST/manifest.json"
+            python3 scripts/verify_manifest.py \
+              "$DIST/manifest.json" \
+              --public-key keys/manifest-signing.pub \
+              --expected-key-id "$MANIFEST_SIGNING_KEY_ID"
+          fi
+
+      - name: Generate final hashes and validate the candidate
+        run: |
+          set -euo pipefail
+          rm "$DIST/infield-media-toolchain-manifest-v$VERSION.payload.json"
+          python3 scripts/generate_hashes.py --directory "$DIST"
+          python3 scripts/validate_candidate.py \
+            --directory "$DIST" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --target "$TARGET"
+
+      - name: Upload immutable candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-candidate-v${{ inputs.version }}
+          path: ${{ runner.temp }}/infield-toolchain-candidate
+          if-no-files-found: error
+          overwrite: false
+          compression-level: 0
+          retention-days: 14
+
+      - name: Attest the candidate release assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-checksums: ${{ runner.temp }}/infield-toolchain-candidate/SHA256SUMS

@@ -1,0 +1,6 @@
+Infield Media Toolchain repository code is licensed under the MIT License.
+
+Released archives intentionally contain third-party executable artifacts. They
+are not covered by this repository's MIT license. Their source URLs, exact
+versions, hashes, verification material, and redistribution notices are
+recorded in config/sources.json and docs/THIRD_PARTY_NOTICES.md.
