@@ -78,6 +78,23 @@ def latest_manifest_asset_id(latest_release: Any, expected_version: Any) -> int:
     return asset_id
 
 
+def validate_latest_release_unchanged(
+    latest_release: Any,
+    *,
+    expected_release_id: int,
+    expected_tag: str,
+) -> None:
+    """Require a canary publication to preserve the exact stable latest identity."""
+
+    latest_stable_core_version(latest_release)
+    if type(expected_release_id) is not int or expected_release_id < 1:
+        raise ToolchainError("expected latest release ID must be a positive integer")
+    if latest_release.get("id") != expected_release_id:
+        raise ToolchainError("canary publication changed the latest release ID")
+    if latest_release.get("tag_name") != expected_tag:
+        raise ToolchainError("canary publication changed the latest release tag")
+
+
 def validate_tag_reference(value: Any, expected_sha: str, tag: str) -> None:
     if not isinstance(value, dict):
         raise ToolchainError("release tag response must be an object")
@@ -177,6 +194,27 @@ def validate_release(
     return set(observed)
 
 
+def validate_cleanup_release_identity(
+    value: Any,
+    *,
+    release_id: int,
+    version: str,
+    channel: str,
+) -> None:
+    """Bind cleanup to the exact hidden release created by this workflow run."""
+
+    if not isinstance(value, dict):
+        raise ToolchainError("cleanup release response must be an object")
+    if type(release_id) is not int or release_id < 1 or value.get("id") != release_id:
+        raise ToolchainError("cleanup release ID does not match the created release")
+    if value.get("tag_name") != f"v{version}":
+        raise ToolchainError("cleanup release tag does not match the requested version")
+    if value.get("draft") is not True:
+        raise ToolchainError("cleanup release is no longer a hidden draft")
+    if value.get("prerelease") is not (channel == "canary"):
+        raise ToolchainError("cleanup release prerelease state does not match its channel")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -197,9 +235,18 @@ def main() -> int:
     latest_parser = subparsers.add_parser("latest")
     latest_parser.add_argument("--json", type=Path, required=True)
     latest_parser.add_argument("--expected-version", required=True)
+    latest_unchanged_parser = subparsers.add_parser("latest-unchanged")
+    latest_unchanged_parser.add_argument("--json", type=Path, required=True)
+    latest_unchanged_parser.add_argument("--release-id", type=int, required=True)
+    latest_unchanged_parser.add_argument("--tag", required=True)
     assets_parser = subparsers.add_parser("assets")
     assets_parser.add_argument("--candidate-directory", type=Path, required=True)
     assets_parser.add_argument("--remote-directory", type=Path, required=True)
+    cleanup_parser = subparsers.add_parser("cleanup")
+    cleanup_parser.add_argument("--json", type=Path, required=True)
+    cleanup_parser.add_argument("--release-id", type=int, required=True)
+    cleanup_parser.add_argument("--version", required=True)
+    cleanup_parser.add_argument("--channel", choices=("stable", "canary"), required=True)
     args = parser.parse_args()
     try:
         if args.command == "assets":
@@ -223,6 +270,19 @@ def main() -> int:
         elif args.command == "latest":
             print(latest_manifest_asset_id(value, args.expected_version))
             return 0
+        elif args.command == "latest-unchanged":
+            validate_latest_release_unchanged(
+                value,
+                expected_release_id=args.release_id,
+                expected_tag=args.tag,
+            )
+        elif args.command == "cleanup":
+            validate_cleanup_release_identity(
+                value,
+                release_id=args.release_id,
+                version=args.version,
+                channel=args.channel,
+            )
         print(f"release publication metadata validated: {args.command}")
     except ToolchainError as exc:
         print(f"release publication validation failed: {exc}")

@@ -115,3 +115,13 @@ class FetchAndWorkflowGuardTests(unittest.TestCase):
             errors = audit(workflow)
             self.assertTrue(any("untrusted trigger" in error for error in errors))
             self.assertTrue(any("full commit SHA" in error for error in errors))
+
+    def test_workflow_audit_rejects_runner_context_in_job_level_env(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workflow = Path(temporary) / "bad-runner-context.yml"
+            workflow.write_text(
+                "name: bad\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  test:\n    env:\n      OUTPUT: ${{ runner.temp }}/output\n    steps:\n      - run: echo bad\n",
+                encoding="utf-8",
+            )
+            errors = audit(workflow)
+            self.assertTrue(any("runner.temp is unavailable" in error for error in errors))

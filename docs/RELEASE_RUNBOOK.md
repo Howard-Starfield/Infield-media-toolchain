@@ -131,32 +131,39 @@ release remains blocked.
    For `stable`, type exactly `PROMOTE_STABLE` in the confirmation field. A
    stable promotion rejects prerelease versions; a canary promotion requires a
    `-canary` prerelease and rejects the stable confirmation.
-3. The protected `release-promotion` environment verifies the source run,
-   checks out that run's immutable source SHA, downloads only its immutable
-   named candidate artifact, and verifies SHA256SUMS, safe archive content,
-   component hashes, manifest signature, expected key ID, and channel asset
-   contract. Before any stable tag or draft release is created or resumed, it
+3. The protected `release-promotion` environment verifies that the source run
+   was built from the exact current protected `main` revision. It executes only
+   the current reviewed verifier code, downloads the run's immutable named
+   candidate artifact, verifies its GitHub-hosted build attestations, and checks
+   SHA256SUMS, safe archive content, component hashes, manifest signature,
+   expected key ID, and channel asset contract. An older candidate must be
+   rebuilt after any release-workflow or verifier change. Before any stable tag
+   or draft release is created or resumed, promotion
    queries GitHub's current `releases/latest` release. A current release must
    be a published non-prerelease with a `v`-prefixed stable SemVer tag, and the
    requested stable core version must be strictly greater; build metadata does
    not bypass this. A 404 is allowed for the first stable release. Stable
-   promotions share a channel-level lock and repeat that check immediately
-   before publication. The workflow then creates an atomic lightweight tag at
+   and canary promotions share a publication lock; stable repeats the version
+   check immediately before publication. The workflow then creates an atomic lightweight tag at
    that exact source SHA. It never fetches, rebuilds, re-signs, or rewrites a
    candidate.
 4. Promotion creates or resumes only a matching **draft** release for that tag,
    uploads its complete expected asset set while it is hidden, downloads and
    revalidates those remote assets, then publishes the release. A rerun may
    resume the same matching draft; it fails closed for a mismatched or already
-   published tag/release. The workflow cleans up a draft and tag it created if
-   the hidden upload/verification step fails.
+   published tag/release. A final failure handler validates ownership and cleans
+   up only a draft and tag created by that run if hidden verification fails.
 5. Complete native Infield UAT on the candidate before running promotion. A
    stable release publishes the `manifest.json` alias consumed by the stable
    `releases/latest` endpoint. A canary release is prerelease-only and has no
    stable alias; use an explicitly configured development/test endpoint for
    its versioned manifest. Stable endpoints must not point at a prerelease. The
    publish PATCH explicitly sets `make_latest=true` for stable and
-   `make_latest=false` for canary. After stable publication, the workflow reads
+   `make_latest=false` for canary. Canary publication re-downloads and validates
+   the public release and proves that the stable latest selection is unchanged.
+   A failed public read is retained as release-incident evidence and must be
+   rechecked with the read-only verification workflow; automation never deletes
+   an already-published release or tag. After stable publication, the workflow reads
    `/releases/latest`, requires the exact `v<version>` tag, downloads that
    release's `manifest.json`, proves it byte-identical to the immutable versioned
    manifest, and verifies its Ed25519 signature again.
@@ -170,7 +177,8 @@ run promotion again to recover that state.
 
 On protected `main`, dispatch **Verify published release** with the exact
 published version and channel instead. It is a protected, read-only workflow:
-it reads the existing lightweight tag and release assets, validates the
+it keeps the current reviewed verifier revision checked out, reads the existing
+lightweight tag and release assets, validates GitHub build attestations and the
 candidate archive, SHA256SUMS, SBOM, signed manifest, and expected key ID, and
 for stable releases rechecks the exact latest tag plus byte-identical signed
 `manifest.json` alias. It creates no tags, releases, or assets. Escalate a

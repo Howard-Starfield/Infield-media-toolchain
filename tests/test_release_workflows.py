@@ -116,19 +116,24 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertIn(
-            "group: toolchain-promote-${{ inputs.channel == 'stable' && 'stable-channel' || inputs.version }}",
+            "group: toolchain-promote-release-channel",
             workflow,
         )
         self.assertIn("timeout-minutes: 60", workflow)
         self.assertIn("name: release-promotion", workflow)
         self.assertIn("actions: read", workflow)
+        self.assertIn("attestations: read", workflow)
         self.assertIn("contents: write", workflow)
         self.assertIn("candidate_run_id:", workflow)
         self.assertIn("stable_confirmation:", workflow)
         self.assertIn("PROMOTE_STABLE", workflow)
         self.assertIn("scripts/validate_source_run.py", workflow)
-        self.assertIn("ref: ${{ steps.source_run.outputs.head_sha }}", workflow)
+        self.assertIn('if [[ "$head_sha" != "$GITHUB_SHA" ]]', workflow)
+        self.assertNotIn("Check out the candidate verifier revision", workflow)
+        self.assertNotIn("Check candidate verifier source policy", workflow)
         self.assertIn("gh run download", workflow)
+        self.assertIn("gh attestation verify", workflow)
+        self.assertIn("--deny-self-hosted-runners", workflow)
         self.assertIn("scripts/validate_candidate.py", workflow)
         self.assertIn("scripts/verify_manifest.py", workflow)
         self.assertIn("--expected-key-id", workflow)
@@ -142,6 +147,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("make_latest=true", workflow)
         self.assertIn('-F "make_latest=$make_latest"', workflow)
         self.assertIn("Verify stable latest manifest endpoint", workflow)
+        self.assertIn("Verify public canary endpoint and stable latest isolation", workflow)
+        self.assertIn("https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/", workflow)
+        self.assertIn("Snapshot stable latest selection before canary publication", workflow)
+        self.assertIn("scripts/validate_release_publication.py latest-unchanged", workflow)
+        self.assertIn("Clean up a newly created hidden release after pre-publication failure", workflow)
+        self.assertIn("scripts/validate_release_publication.py cleanup", workflow)
+        self.assertIn('"repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"', workflow)
+        self.assertNotIn("Roll back a failed public canary verification", workflow)
+        self.assertNotIn('gh release delete "$tag"', workflow)
         self.assertIn("scripts/validate_release_publication.py latest", workflow)
         self.assertIn('"repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"', workflow)
         self.assertIn('retry_asset_to_file "$latest_asset_id"', workflow)
@@ -172,12 +186,13 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("scripts/package_release.py", workflow)
         self.assertNotIn("scripts/sign_manifest.py", workflow)
         self.assertNotIn("${{ secrets.MANIFEST_SIGNING_KEY }}", workflow)
+        self.assertNotIn("CANDIDATE_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("REMOTE_VERIFY_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("LATEST_MANIFEST_DIR: ${{ runner.temp }}", workflow)
+        self.assertIn('echo "CANDIDATE_DIR=$RUNNER_TEMP/infield-toolchain-candidate"', workflow)
+        self.assertIn('} >> "$GITHUB_ENV"', workflow)
         self.assertLess(
             workflow.index("Check protected workflow source policy"),
-            workflow.index("MANIFEST_SIGNING_KEY_ID"),
-        )
-        self.assertLess(
-            workflow.index("Check candidate verifier source policy before protected secrets"),
             workflow.index("MANIFEST_SIGNING_KEY_ID"),
         )
 
@@ -189,6 +204,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("group: toolchain-verify-${{ inputs.version }}", workflow)
         self.assertIn("timeout-minutes: 45", workflow)
         self.assertIn("name: release-promotion", workflow)
+        self.assertIn("attestations: read", workflow)
         self.assertIn("contents: read", workflow)
         self.assertNotIn("contents: write", workflow)
         self.assertNotIn("${{ secrets.MANIFEST_SIGNING_KEY }}", workflow)
@@ -196,18 +212,22 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         for forbidden in ("gh release create", "gh release upload", "--method PATCH", "--method POST", "--method DELETE"):
             self.assertNotIn(forbidden, workflow)
         self.assertIn("gh release download", workflow)
+        self.assertNotIn("Check out the published tag verifier revision", workflow)
+        self.assertNotIn("ref: ${{ steps.published_tag.outputs.target_sha }}", workflow)
+        self.assertIn("gh attestation verify", workflow)
+        self.assertIn("--deny-self-hosted-runners", workflow)
         self.assertIn("scripts/validate_release_publication.py release", workflow)
         self.assertIn("scripts/validate_candidate.py", workflow)
         self.assertIn("scripts/verify_manifest.py", workflow)
         self.assertIn("Verify stable latest manifest endpoint without mutation", workflow)
         self.assertIn('retry_asset_to_file "$latest_asset_id"', workflow)
         self.assertIn("for attempt in 1 2 3 4 5", workflow)
+        self.assertNotIn("PUBLISHED_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("LATEST_MANIFEST_DIR: ${{ runner.temp }}", workflow)
+        self.assertIn('echo "PUBLISHED_DIR=$RUNNER_TEMP/infield-toolchain-published-release"', workflow)
+        self.assertIn('} >> "$GITHUB_ENV"', workflow)
         self.assertLess(
             workflow.index("Check protected verification workflow source policy"),
-            workflow.index("MANIFEST_SIGNING_KEY_ID"),
-        )
-        self.assertLess(
-            workflow.index("Check published tag verifier source policy before protected secrets"),
             workflow.index("MANIFEST_SIGNING_KEY_ID"),
         )
 
