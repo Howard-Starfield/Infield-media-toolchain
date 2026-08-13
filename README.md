@@ -77,7 +77,8 @@ No signing key is in this repository. Before the first release, follow the
 protected-environment procedure in [docs/RELEASE_RUNBOOK.md](docs/RELEASE_RUNBOOK.md):
 
 - generate the production **Ed25519** key outside this checkout;
-- commit only `keys/manifest-signing.pub` after independent review;
+- commit only `keys/manifest-signing.pub` after a recorded byte comparison and
+  advisory fresh-lens review;
 - configure protected GitHub environment secrets `MANIFEST_SIGNING_KEY` and
   `MANIFEST_SIGNING_KEY_ID`; and
 - pin the same public key and allowed key ID in Infield before enabling the
@@ -86,6 +87,12 @@ protected-environment procedure in [docs/RELEASE_RUNBOOK.md](docs/RELEASE_RUNBOO
 
 The release and promotion workflows fail closed if the key material, key ID,
 or reviewed public key is absent.
+
+This is currently a single-maintainer repository. Environment approval is an
+explicit Howard-Starfield self-confirmation, not independent authorization.
+Administrator bypass is disabled, strict CI and exact-SHA provenance remain
+mandatory, and prerelease canary is the maximum allowed channel until packaged
+Infield/native UAT and a separate stable-release decision are recorded.
 
 The first production release is additionally blocked until the repository's
 protected-branch, Actions policy, and protected-environment controls are

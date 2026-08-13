@@ -17,9 +17,26 @@ BUILD_WORKFLOW = ROOT / ".github" / "workflows" / "build-candidate.yml"
 PROMOTE_WORKFLOW = ROOT / ".github" / "workflows" / "promote-release.yml"
 VERIFY_WORKFLOW = ROOT / ".github" / "workflows" / "verify-release.yml"
 SOURCE_RUN_VALIDATOR = ROOT / "scripts" / "validate_source_run.py"
+RELEASE_RUNBOOK = ROOT / "docs" / "RELEASE_RUNBOOK.md"
+THREAT_MODEL = ROOT / "docs" / "THREAT_MODEL.md"
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
+    def test_single_maintainer_model_is_explicit_and_stable_remains_no_go(self) -> None:
+        runbook = RELEASE_RUNBOOK.read_text(encoding="utf-8")
+        runbook_flat = " ".join(runbook.split())
+        threat_model = THREAT_MODEL.read_text(encoding="utf-8")
+        for required in (
+            "single-maintainer release model",
+            "no separation of duties or independent human authorization",
+            "administrator bypass disabled",
+            "advisory independent Codex adversarial review",
+            "Stable publication remains an explicit NO-GO",
+        ):
+            self.assertIn(required, runbook_flat)
+        self.assertIn("Single-maintainer account compromise or misconduct", threat_model)
+        self.assertIn("prerelease canaries", threat_model)
+
     def test_deno_v2_9_5_pin_uses_release_asset_and_tag_commit_license(self) -> None:
         config = load_json(ROOT / "config" / "sources.json")
         web_media = next(component for component in config["components"] if component["id"] == "web-media")

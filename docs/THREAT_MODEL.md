@@ -25,9 +25,13 @@
 | Secret use from untrusted code | Release workflows run only on protected refs and protected environments; PR validation has no secrets. |
 | Workflow action compromise | Every third-party action use is pinned to a reviewed commit SHA and audited in CI. |
 | Key compromise | Halt promotion, revoke affected key ID in Infield, rotate key, issue a new manifest, and preserve audit evidence. |
+| Single-maintainer account compromise or misconduct | Not prevented by this repository. Howard-Starfield is the sole administrator and may author, merge, and self-confirm protected deployments. Administrator bypass remains disabled, but the administrator can change repository settings. Compensating evidence is strict CI, exact-current-main candidate binding, signed artifacts, GitHub attestations, public endpoint checks, a recorded pre-dispatch drift snapshot, and advisory fresh-lens Codex review. |
 
 ## Non-goals
 
-This pipeline cannot guarantee that an upstream project is free of defects or
-that arbitrary downloaded media is safe. Infield must continue to sandbox and
-validate its own import paths and command invocation.
+This pipeline cannot guarantee that an upstream project is free of defects,
+that arbitrary downloaded media is safe, or that a sole administrator is
+independent from their own release decision. Infield must continue to sandbox
+and validate its own import paths and command invocation. Under the current
+single-maintainer model, publication is limited to prerelease canaries until the
+runbook's packaged/native UAT and separate stable decision gates are satisfied.
