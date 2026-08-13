@@ -56,6 +56,17 @@ jobs:
       - name: Check protected verification workflow source policy
         run: python3 scripts/check_repository.py
 
+      - name: Confirm protected main did not move during approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-after-approval.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
+
       - name: Validate the verification request
         run: |
           set -euo pipefail

@@ -1,4 +1,4 @@
-# Source pins, trust semantics, and release automation require owner review.
+# Source pins, trust semantics, and release automation record owner responsibility.
 * @Howard-Starfield
 /config/sources.json @Howard-Starfield
 /schema/ @Howard-Starfield

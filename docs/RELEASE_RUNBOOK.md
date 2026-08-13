@@ -121,6 +121,12 @@ not be described as independent approval.
    adversarial review against those exact identifiers and record findings and
    dispositions. This is independent analysis, not an independent human or
    GitHub approval.
+   Each protected workflow also re-reads the GitHub `main` ref after environment
+   approval. Candidate build checks it again before upload; promotion checks it
+   again before creating a hidden release and immediately before publication.
+   Any mismatch fails closed. Keep `main` operationally frozen during the short
+   final publication boundary because GitHub does not provide an atomic lock
+   spanning a branch update and a release PATCH.
 
 Until these controls exist, the workflows intentionally cannot establish even
 the documented single-maintainer canary boundary. Stable publication remains

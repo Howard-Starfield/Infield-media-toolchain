@@ -71,6 +71,17 @@ jobs:
       - name: Check protected workflow source policy
         run: python3 scripts/check_repository.py
 
+      - name: Confirm protected main did not move during approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-after-approval.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
+
       - name: Validate the promotion request and source run
         id: source_run
         env:
@@ -233,6 +244,11 @@ jobs:
           CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
         run: |
           set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-before-draft.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$CANDIDATE_SHA"
           tag="v$VERSION"
           tag_json="$RUNNER_TEMP/release-tag.json"
           release_json="$RUNNER_TEMP/draft-release.json"
@@ -245,16 +261,23 @@ jobs:
           cleanup_on_failure() {
             status=$?
             set +e
-            if [[ "$created_draft" == 1 && "$release_id" =~ ^[1-9][0-9]*$ ]] && \
+            release_cleanup_confirmed=0
+            if [[ "$release_id" =~ ^[1-9][0-9]*$ ]] && \
               gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$cleanup_release_json" 2>/dev/null && \
               python3 scripts/validate_release_publication.py cleanup \
                 --json "$cleanup_release_json" \
                 --release-id "$release_id" \
                 --version "$VERSION" \
                 --channel "$CHANNEL"; then
-              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"
+              if [[ "$created_draft" == 1 ]]; then
+                if gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"; then
+                  release_cleanup_confirmed=1
+                fi
+              else
+                release_cleanup_confirmed=1
+              fi
             fi
-            if [[ "$created_tag" == 1 ]] && \
+            if [[ "$created_tag" == 1 && "$release_cleanup_confirmed" == 1 ]] && \
               gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json" 2>/dev/null && \
               python3 scripts/validate_release_publication.py tag \
                 --json "$tag_json" \
@@ -426,6 +449,11 @@ jobs:
           RELEASE_ID: ${{ steps.draft_release.outputs.release_id }}
         run: |
           set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-before-publish.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$CANDIDATE_SHA"
           retry_api_to_file() {
             local endpoint="$1"
             local destination="$2"
@@ -452,7 +480,7 @@ jobs:
           release_json="$RUNNER_TEMP/published-release.json"
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
             -F draft=false \
-            -F "make_latest=$make_latest" > "$release_json"
+            -f "make_latest=$make_latest" > "$release_json"
           echo 'published=true' >> "$GITHUB_OUTPUT"
           python3 scripts/validate_release_publication.py release \
             --json "$release_json" \
@@ -607,16 +635,27 @@ jobs:
           tag="v$VERSION"
           release_json="$RUNNER_TEMP/cleanup-hidden-release.json"
           tag_json="$RUNNER_TEMP/cleanup-hidden-tag.json"
-          if [[ "$CREATED_DRAFT" == 'true' && "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]] && \
-            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$release_json" 2>/dev/null; then
+          release_cleanup_confirmed=false
+          if [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]] && \
+            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$release_json" 2>/dev/null && \
             python3 scripts/validate_release_publication.py cleanup \
               --json "$release_json" \
               --release-id "$RELEASE_ID" \
               --version "$VERSION" \
-              --channel "$CHANNEL"
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+              --channel "$CHANNEL"; then
+            if [[ "$CREATED_DRAFT" == 'true' ]]; then
+              if gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"; then
+                release_cleanup_confirmed=true
+              fi
+            else
+              release_cleanup_confirmed=true
+            fi
           fi
-          if [[ "$CREATED_TAG" == 'true' ]] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json" 2>/dev/null; then
+          if [[ "$release_cleanup_confirmed" != 'true' ]]; then
+            echo '::warning::Release identity could not be proven safely cleaned; preserving the release and tag for incident review.' >&2
+          fi
+          if [[ "$CREATED_TAG" == 'true' && "$release_cleanup_confirmed" == 'true' ]] && \
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json" 2>/dev/null; then
             python3 scripts/validate_release_publication.py tag \
               --json "$tag_json" \
               --expected-sha "$CANDIDATE_SHA" \

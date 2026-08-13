@@ -10,6 +10,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from audit_workflows import audit  # noqa: E402
 from release_lib import ToolchainError, load_json  # noqa: E402
+from validate_repository_ref import validated_repository_ref_sha  # noqa: E402
 from validate_source_run import validated_source_sha  # noqa: E402
 
 
@@ -22,6 +23,24 @@ THREAT_MODEL = ROOT / "docs" / "THREAT_MODEL.md"
 
 
 class ReleaseWorkflowContractTests(unittest.TestCase):
+    def test_protected_branch_ref_must_still_equal_the_approved_revision(self) -> None:
+        approved_sha = "a" * 40
+        response = {
+            "ref": "refs/heads/main",
+            "object": {"type": "commit", "sha": approved_sha},
+        }
+        self.assertEqual(
+            validated_repository_ref_sha(response, "main", approved_sha),
+            approved_sha,
+        )
+        response["object"]["sha"] = "b" * 40
+        with self.assertRaisesRegex(ToolchainError, "protected branch moved"):
+            validated_repository_ref_sha(response, "main", approved_sha)
+        response["object"]["sha"] = approved_sha
+        response["ref"] = "refs/heads/not-main"
+        with self.assertRaisesRegex(ToolchainError, "not the protected branch"):
+            validated_repository_ref_sha(response, "main", approved_sha)
+
     def test_single_maintainer_model_is_explicit_and_stable_remains_no_go(self) -> None:
         runbook = RELEASE_RUNBOOK.read_text(encoding="utf-8")
         runbook_flat = " ".join(runbook.split())
@@ -88,6 +107,15 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("name: release-signing", workflow)
         self.assertIn("MANIFEST_SIGNING_KEY", workflow)
         self.assertIn("MANIFEST_SIGNING_KEY_ID", workflow)
+        self.assertGreaterEqual(workflow.count("scripts/validate_repository_ref.py"), 2)
+        self.assertLess(
+            workflow.index("Confirm protected main did not move during approval"),
+            workflow.index("Validate the candidate request"),
+        )
+        self.assertLess(
+            workflow.index("Recheck protected main before candidate upload"),
+            workflow.index("Upload immutable candidate"),
+        )
         for script in (
             "scripts/fetch_sources.py",
             "scripts/package_release.py",
@@ -146,6 +174,19 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("PROMOTE_STABLE", workflow)
         self.assertIn("scripts/validate_source_run.py", workflow)
         self.assertIn('if [[ "$head_sha" != "$GITHUB_SHA" ]]', workflow)
+        self.assertGreaterEqual(workflow.count("scripts/validate_repository_ref.py"), 3)
+        self.assertLess(
+            workflow.index("Confirm protected main did not move during approval"),
+            workflow.index("Validate the promotion request and source run"),
+        )
+        self.assertLess(
+            workflow.index('main_ref="$RUNNER_TEMP/protected-main-before-draft.json"'),
+            workflow.index('gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs"'),
+        )
+        self.assertLess(
+            workflow.index('main_ref="$RUNNER_TEMP/protected-main-before-publish.json"'),
+            workflow.index('gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"'),
+        )
         self.assertNotIn("Check out the candidate verifier revision", workflow)
         self.assertNotIn("Check candidate verifier source policy", workflow)
         self.assertIn("gh run download", workflow)
@@ -162,7 +203,8 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("Recheck stable version before publishing", workflow)
         self.assertIn("make_latest=false", workflow)
         self.assertIn("make_latest=true", workflow)
-        self.assertIn('-F "make_latest=$make_latest"', workflow)
+        self.assertIn('-f "make_latest=$make_latest"', workflow)
+        self.assertNotIn('-F "make_latest=$make_latest"', workflow)
         self.assertIn("Verify stable latest manifest endpoint", workflow)
         self.assertIn("Verify public canary endpoint and stable latest isolation", workflow)
         self.assertIn("https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/", workflow)
@@ -171,6 +213,16 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("Clean up a newly created hidden release after pre-publication failure", workflow)
         self.assertIn("scripts/validate_release_publication.py cleanup", workflow)
         self.assertIn('"repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"', workflow)
+        self.assertGreaterEqual(workflow.count("release_cleanup_confirmed="), 4)
+        self.assertIn('"$created_tag" == 1 && "$release_cleanup_confirmed" == 1', workflow)
+        self.assertIn(
+            '"$CREATED_TAG" == \'true\' && "$release_cleanup_confirmed" == \'true\'',
+            workflow,
+        )
+        self.assertLess(
+            workflow.index("scripts/validate_release_publication.py cleanup"),
+            workflow.index('"$created_tag" == 1 && "$release_cleanup_confirmed" == 1'),
+        )
         self.assertNotIn("Roll back a failed public canary verification", workflow)
         self.assertNotIn('gh release delete "$tag"', workflow)
         self.assertIn("scripts/validate_release_publication.py latest", workflow)
@@ -203,6 +255,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("scripts/package_release.py", workflow)
         self.assertNotIn("scripts/sign_manifest.py", workflow)
         self.assertNotIn("${{ secrets.MANIFEST_SIGNING_KEY }}", workflow)
+        self.assertIn("scripts/validate_repository_ref.py", workflow)
         self.assertNotIn("CANDIDATE_DIR: ${{ runner.temp }}", workflow)
         self.assertNotIn("REMOTE_VERIFY_DIR: ${{ runner.temp }}", workflow)
         self.assertNotIn("LATEST_MANIFEST_DIR: ${{ runner.temp }}", workflow)
@@ -226,6 +279,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("contents: write", workflow)
         self.assertNotIn("${{ secrets.MANIFEST_SIGNING_KEY }}", workflow)
         self.assertIn("MANIFEST_SIGNING_KEY_ID", workflow)
+        self.assertIn("scripts/validate_repository_ref.py", workflow)
+        self.assertLess(
+            workflow.index("Confirm protected main did not move during approval"),
+            workflow.index("Read the published lightweight tag"),
+        )
         for forbidden in ("gh release create", "gh release upload", "--method PATCH", "--method POST", "--method DELETE"):
             self.assertNotIn(forbidden, workflow)
         self.assertIn("gh release download", workflow)

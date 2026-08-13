@@ -286,6 +286,16 @@ class ReleaseContractsTests(unittest.TestCase):
                     channel="canary",
                 )
 
+        resumed_then_published = copy.deepcopy(release)
+        resumed_then_published["draft"] = False
+        with self.assertRaisesRegex(ToolchainError, "hidden draft"):
+            validate_cleanup_release_identity(
+                resumed_then_published,
+                release_id=123,
+                version="0.1.0-canary.3",
+                channel="canary",
+            )
+
     def test_canary_latest_guard_requires_the_exact_existing_stable_identity(self) -> None:
         latest = {
             "id": 321,
