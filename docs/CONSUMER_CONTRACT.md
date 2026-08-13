@@ -70,8 +70,10 @@ python3 scripts/export_rust_public_key.py \
   --format rust
 ```
 
-An independent reviewer must compare the command's PEM SHA-256 comment with
-the reviewed PEM hash before copying the tuple into Infield. Infield must not
+A recorded fresh-lens review must compare the command's PEM SHA-256 comment
+with the reviewed PEM hash before copying the tuple into Infield. In the
+documented single-maintainer model this may be advisory Codex analysis tied to
+the exact evidence; it is not independent human authorization. Infield must not
 fetch a PEM, raw key, or key ID from the manifest, GitHub, or a redirect target.
 A key rotation is an Infield update that adds the new tuple before any manifest
 signed by it is offered. The old key remains accepted only for the documented

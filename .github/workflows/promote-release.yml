@@ -26,9 +26,9 @@ on:
 permissions: {}
 
 concurrency:
-  # Stable promotions share one lock so the `releases/latest` preflight and
-  # publish recheck cannot race another stable promotion from this workflow.
-  group: toolchain-promote-${{ inputs.channel == 'stable' && 'stable-channel' || inputs.version }}
+  # Serialize every publication so a canary can prove it did not change the
+  # stable `releases/latest` selection while a stable promotion is running.
+  group: toolchain-promote-release-channel
   cancel-in-progress: false
 
 jobs:
@@ -40,6 +40,7 @@ jobs:
       name: release-promotion
     permissions:
       actions: read
+      attestations: read
       contents: write
     defaults:
       run:
@@ -50,9 +51,6 @@ jobs:
       CHANNEL: ${{ inputs.channel }}
       STABLE_CONFIRMATION: ${{ inputs.stable_confirmation }}
       TARGET: windows-x86_64
-      CANDIDATE_DIR: ${{ runner.temp }}/infield-toolchain-candidate
-      REMOTE_VERIFY_DIR: ${{ runner.temp }}/infield-toolchain-remote-verify
-      LATEST_MANIFEST_DIR: ${{ runner.temp }}/infield-toolchain-latest-manifest
     steps:
       - name: Check out the protected promotion workflow revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -60,8 +58,29 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Configure isolated promotion paths
+        run: |
+          set -euo pipefail
+          {
+            echo "CANDIDATE_DIR=$RUNNER_TEMP/infield-toolchain-candidate"
+            echo "REMOTE_VERIFY_DIR=$RUNNER_TEMP/infield-toolchain-remote-verify"
+            echo "PUBLIC_VERIFY_DIR=$RUNNER_TEMP/infield-toolchain-public-verify"
+            echo "LATEST_MANIFEST_DIR=$RUNNER_TEMP/infield-toolchain-latest-manifest"
+          } >> "$GITHUB_ENV"
+
       - name: Check protected workflow source policy
         run: python3 scripts/check_repository.py
+
+      - name: Confirm protected main did not move during approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-after-approval.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
 
       - name: Validate the promotion request and source run
         id: source_run
@@ -105,17 +124,11 @@ jobs:
           head_sha="$(python3 scripts/validate_source_run.py "$run_metadata" \
             --repository "$GITHUB_REPOSITORY" \
             --branch main)"
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo '::error::Candidate must be rebuilt from the exact current protected main revision.' >&2
+            exit 1
+          fi
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
-
-      - name: Check out the candidate verifier revision
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ steps.source_run.outputs.head_sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Check candidate verifier source policy before protected secrets
-        run: python3 scripts/check_repository.py
 
       - name: Download the immutable candidate artifact
         env:
@@ -127,6 +140,26 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --name "release-candidate-v$VERSION" \
             --dir "$CANDIDATE_DIR"
+
+      - name: Verify candidate build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          signer_workflow="github.com/$GITHUB_REPOSITORY/.github/workflows/build-candidate.yml"
+          for asset in \
+            "$CANDIDATE_DIR/infield-media-toolchain-manifest-v$VERSION.json" \
+            "$CANDIDATE_DIR/infield-media-toolchain-v$VERSION.spdx.json" \
+            "$CANDIDATE_DIR/infield-media-toolchain-$TARGET-v$VERSION.zip"; do
+            gh attestation verify "$asset" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$signer_workflow" \
+              --source-ref refs/heads/main \
+              --source-digest "$CANDIDATE_SHA" \
+              --signer-digest "$CANDIDATE_SHA" \
+              --deny-self-hosted-runners
+          done
 
       - name: Validate the candidate archive, SBOM, and hashes
         run: |
@@ -174,6 +207,36 @@ jobs:
             exit 1
           fi
 
+      - name: Snapshot stable latest selection before canary publication
+        if: inputs.channel == 'canary'
+        id: latest_before_canary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest_json="$RUNNER_TEMP/latest-before-canary.json"
+          latest_error="$RUNNER_TEMP/latest-before-canary-error.txt"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$latest_json" 2> "$latest_error"; then
+            python3 - "$latest_json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+
+          value = json.load(open(sys.argv[1], encoding="utf-8"))
+          release_id = value.get("id")
+          tag_name = value.get("tag_name")
+          if type(release_id) is not int or not isinstance(tag_name, str) or not tag_name:
+              raise SystemExit("latest release response has no stable identity")
+          print("exists=true")
+          print(f"release_id={release_id}")
+          print(f"tag_name={tag_name}")
+          PY
+          elif grep --extended-regexp --quiet '(HTTP 404|404 Not Found)' "$latest_error"; then
+            echo 'exists=false' >> "$GITHUB_OUTPUT"
+          else
+            cat "$latest_error" >&2
+            exit 1
+          fi
+
       - name: Create or resume a hidden verified release
         id: draft_release
         env:
@@ -181,20 +244,45 @@ jobs:
           CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
         run: |
           set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-before-draft.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$CANDIDATE_SHA"
           tag="v$VERSION"
           tag_json="$RUNNER_TEMP/release-tag.json"
           release_json="$RUNNER_TEMP/draft-release.json"
           existing_assets="$RUNNER_TEMP/draft-release-assets.txt"
+          cleanup_release_json="$RUNNER_TEMP/cleanup-created-release.json"
           created_tag=0
           created_draft=0
+          release_id=''
 
           cleanup_on_failure() {
             status=$?
             set +e
-            if [[ "$created_draft" == 1 ]]; then
-              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+            release_cleanup_confirmed=0
+            if [[ "$release_id" =~ ^[1-9][0-9]*$ ]] && \
+              gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$cleanup_release_json" 2>/dev/null && \
+              python3 scripts/validate_release_publication.py cleanup \
+                --json "$cleanup_release_json" \
+                --release-id "$release_id" \
+                --version "$VERSION" \
+                --channel "$CHANNEL"; then
+              if [[ "$created_draft" == 1 ]]; then
+                if gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"; then
+                  release_cleanup_confirmed=1
+                fi
+              else
+                release_cleanup_confirmed=1
+              fi
             fi
-            if [[ "$created_tag" == 1 ]]; then
+            if [[ "$created_tag" == 1 && "$release_cleanup_confirmed" == 1 ]] && \
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json" 2>/dev/null && \
+              python3 scripts/validate_release_publication.py tag \
+                --json "$tag_json" \
+                --expected-sha "$CANDIDATE_SHA" \
+                --tag "$tag"; then
               gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag"
             fi
             exit "$status"
@@ -211,6 +299,7 @@ jobs:
               -f "ref=refs/tags/$tag" \
               -f "sha=$CANDIDATE_SHA" > "$tag_json"
             created_tag=1
+            echo 'created_tag=true' >> "$GITHUB_OUTPUT"
             python3 scripts/validate_release_publication.py tag \
               --json "$tag_json" \
               --expected-sha "$CANDIDATE_SHA" \
@@ -237,7 +326,20 @@ jobs:
               --notes "Promoted unchanged from verified candidate run $CANDIDATE_RUN_ID." \
               "${release_flags[@]}"
             created_draft=1
+            echo 'created_draft=true' >> "$GITHUB_OUTPUT"
             gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
+            release_id="$(python3 - "$release_json" <<'PY'
+          import json
+          import sys
+
+          value = json.load(open(sys.argv[1], encoding="utf-8"))
+          release_id = value.get("id")
+          if type(release_id) is not int or release_id < 1:
+              raise SystemExit("draft release response has no positive numeric ID")
+          print(release_id)
+          PY
+            )"
+            echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
             python3 scripts/validate_release_publication.py release \
               --json "$release_json" \
               --candidate-directory "$CANDIDATE_DIR" \
@@ -245,6 +347,21 @@ jobs:
               --channel "$CHANNEL" \
               --expect-draft true \
               --allow-partial-assets
+          fi
+
+          if [[ -z "$release_id" ]]; then
+            release_id="$(python3 - "$release_json" <<'PY'
+          import json
+          import sys
+
+          value = json.load(open(sys.argv[1], encoding="utf-8"))
+          release_id = value.get("id")
+          if type(release_id) is not int or release_id < 1:
+              raise SystemExit("draft release response has no positive numeric ID")
+          print(release_id)
+          PY
+            )"
+            echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
           fi
 
           python3 - "$release_json" > "$existing_assets" <<'PY'
@@ -270,20 +387,17 @@ jobs:
             --version "$VERSION" \
             --channel "$CHANNEL" \
             --expect-draft true
-          python3 - "$release_json" >> "$GITHUB_OUTPUT" <<'PY'
-          import json
-          import sys
-
-          release_id = json.load(open(sys.argv[1], encoding="utf-8")).get("id")
-          if type(release_id) is not int:
-              raise SystemExit("draft release response has no numeric id")
-          print(f"release_id={release_id}")
-          PY
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json"
           python3 scripts/validate_release_publication.py tag \
             --json "$tag_json" \
             --expected-sha "$CANDIDATE_SHA" \
             --tag "$tag"
+          if [[ "$created_tag" == 0 ]]; then
+            echo 'created_tag=false' >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$created_draft" == 0 ]]; then
+            echo 'created_draft=false' >> "$GITHUB_OUTPUT"
+          fi
           trap - ERR
 
       - name: Re-download and verify hidden release bytes
@@ -328,12 +442,18 @@ jobs:
           fi
 
       - name: Publish the revalidated draft release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
           RELEASE_ID: ${{ steps.draft_release.outputs.release_id }}
         run: |
           set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-before-publish.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$CANDIDATE_SHA"
           retry_api_to_file() {
             local endpoint="$1"
             local destination="$2"
@@ -360,7 +480,8 @@ jobs:
           release_json="$RUNNER_TEMP/published-release.json"
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
             -F draft=false \
-            -F "make_latest=$make_latest" > "$release_json"
+            -f "make_latest=$make_latest" > "$release_json"
+          echo 'published=true' >> "$GITHUB_OUTPUT"
           python3 scripts/validate_release_publication.py release \
             --json "$release_json" \
             --candidate-directory "$CANDIDATE_DIR" \
@@ -374,6 +495,74 @@ jobs:
             --json "$tag_json" \
             --expected-sha "$CANDIDATE_SHA" \
             --tag "$tag"
+
+      - name: Verify public canary endpoint and stable latest isolation
+        if: inputs.channel == 'canary'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+          CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
+          LATEST_EXISTED: ${{ steps.latest_before_canary.outputs.exists }}
+          LATEST_RELEASE_ID: ${{ steps.latest_before_canary.outputs.release_id }}
+          LATEST_TAG_NAME: ${{ steps.latest_before_canary.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          release_json="$RUNNER_TEMP/public-canary-release.json"
+          tag_json="$RUNNER_TEMP/public-canary-tag.json"
+          latest_json="$RUNNER_TEMP/latest-after-canary.json"
+          latest_error="$RUNNER_TEMP/latest-after-canary-error.txt"
+          public_manifest="$RUNNER_TEMP/public-canary-manifest.json"
+          mkdir -p "$PUBLIC_VERIFY_DIR"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$PUBLIC_VERIFY_DIR"
+          curl --fail --location --proto '=https' --retry 4 --retry-all-errors \
+            --output "$public_manifest" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/infield-media-toolchain-manifest-v$VERSION.json"
+          cmp --silent \
+            "$public_manifest" \
+            "$CANDIDATE_DIR/infield-media-toolchain-manifest-v$VERSION.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json"
+          python3 scripts/validate_release_publication.py release \
+            --json "$release_json" \
+            --candidate-directory "$PUBLIC_VERIFY_DIR" \
+            --version "$VERSION" \
+            --channel canary \
+            --expect-draft false
+          python3 scripts/validate_release_publication.py tag \
+            --json "$tag_json" \
+            --expected-sha "$CANDIDATE_SHA" \
+            --tag "$tag"
+          python3 scripts/validate_release_publication.py assets \
+            --candidate-directory "$CANDIDATE_DIR" \
+            --remote-directory "$PUBLIC_VERIFY_DIR"
+          python3 scripts/validate_candidate.py \
+            --directory "$PUBLIC_VERIFY_DIR" \
+            --version "$VERSION" \
+            --channel canary \
+            --target "$TARGET"
+          python3 scripts/verify_manifest.py \
+            "$PUBLIC_VERIFY_DIR/infield-media-toolchain-manifest-v$VERSION.json" \
+            --public-key keys/manifest-signing.pub \
+            --expected-key-id "$MANIFEST_SIGNING_KEY_ID"
+          if [[ "$LATEST_EXISTED" == 'true' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$latest_json"
+            python3 scripts/validate_release_publication.py latest-unchanged \
+              --json "$latest_json" \
+              --release-id "$LATEST_RELEASE_ID" \
+              --tag "$LATEST_TAG_NAME"
+          elif [[ "$LATEST_EXISTED" == 'false' ]]; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$latest_json" 2> "$latest_error"; then
+              echo '::error::Canary publication unexpectedly created a stable latest release.' >&2
+              exit 1
+            elif ! grep --extended-regexp --quiet '(HTTP 404|404 Not Found)' "$latest_error"; then
+              cat "$latest_error" >&2
+              exit 1
+            fi
+          else
+            echo '::error::Missing pre-publication latest-release snapshot.' >&2
+            exit 1
+          fi
 
       - name: Verify stable latest manifest endpoint
         if: inputs.channel == 'stable'
@@ -432,3 +621,44 @@ jobs:
             "$latest_manifest" \
             --public-key keys/manifest-signing.pub \
             --expected-key-id "$MANIFEST_SIGNING_KEY_ID"
+
+      - name: Clean up a newly created hidden release after pre-publication failure
+        if: failure() && steps.publish.outputs.published != 'true' && (steps.draft_release.outputs.created_draft == 'true' || steps.draft_release.outputs.created_tag == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ steps.source_run.outputs.head_sha }}
+          CREATED_DRAFT: ${{ steps.draft_release.outputs.created_draft }}
+          CREATED_TAG: ${{ steps.draft_release.outputs.created_tag }}
+          RELEASE_ID: ${{ steps.draft_release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          release_json="$RUNNER_TEMP/cleanup-hidden-release.json"
+          tag_json="$RUNNER_TEMP/cleanup-hidden-tag.json"
+          release_cleanup_confirmed=false
+          if [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]] && \
+            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$release_json" 2>/dev/null && \
+            python3 scripts/validate_release_publication.py cleanup \
+              --json "$release_json" \
+              --release-id "$RELEASE_ID" \
+              --version "$VERSION" \
+              --channel "$CHANNEL"; then
+            if [[ "$CREATED_DRAFT" == 'true' ]]; then
+              if gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"; then
+                release_cleanup_confirmed=true
+              fi
+            else
+              release_cleanup_confirmed=true
+            fi
+          fi
+          if [[ "$release_cleanup_confirmed" != 'true' ]]; then
+            echo '::warning::Release identity could not be proven safely cleaned; preserving the release and tag for incident review.' >&2
+          fi
+          if [[ "$CREATED_TAG" == 'true' && "$release_cleanup_confirmed" == 'true' ]] && \
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$tag_json" 2>/dev/null; then
+            python3 scripts/validate_release_publication.py tag \
+              --json "$tag_json" \
+              --expected-sha "$CANDIDATE_SHA" \
+              --tag "$tag"
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag"
+          fi

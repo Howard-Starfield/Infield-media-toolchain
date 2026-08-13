@@ -56,5 +56,8 @@ For every source update: retrieve the release from the upstream project,
 record reviewed URLs/revisions and SHA-256 values, verify a signature where
 upstream provides one, confirm license/build variant, update this notice when
 terms change, run canary, and retain the previous stable manifest for rollback.
-For mutable BtbN autobuild coordinates, retain the independent review evidence
-for the sidecar and exact artifact hash rather than calling the URL immutable.
+For mutable BtbN autobuild coordinates, retain evidence from separate
+retrievals plus a recorded fresh-lens review of the sidecar and exact artifact
+hash rather than calling the URL immutable. In the documented
+single-maintainer model that review is advisory analysis, not a second human
+authorization.

@@ -50,6 +50,17 @@ jobs:
       - name: Check repository source policy before protected secrets
         run: python3 scripts/check_repository.py
 
+      - name: Confirm protected main did not move during approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-after-approval.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
+
       - name: Configure isolated candidate paths
         run: |
           set -euo pipefail
@@ -171,6 +182,17 @@ jobs:
             --version "$VERSION" \
             --channel "$CHANNEL" \
             --target "$TARGET"
+
+      - name: Recheck protected main before candidate upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-before-candidate-upload.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
 
       - name: Upload immutable candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

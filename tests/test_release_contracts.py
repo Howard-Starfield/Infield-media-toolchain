@@ -31,6 +31,8 @@ from validate_release_publication import (  # noqa: E402
     latest_manifest_asset_id,
     latest_stable_core_version,
     require_stable_core_upgrade,
+    validate_cleanup_release_identity,
+    validate_latest_release_unchanged,
     validate_release,
     validate_asset_directory_bytes,
     validate_tag_reference,
@@ -254,6 +256,71 @@ class ReleaseContractsTests(unittest.TestCase):
             (remote / "release.spdx.json").write_bytes(b"tampered-sbom")
             with self.assertRaisesRegex(ToolchainError, "not byte-identical"):
                 validate_asset_directory_bytes(candidate, remote)
+
+    def test_hidden_release_cleanup_is_bound_to_exact_draft_identity(self) -> None:
+        release = {
+            "id": 123,
+            "tag_name": "v0.1.0-canary.3",
+            "draft": True,
+            "prerelease": True,
+        }
+        validate_cleanup_release_identity(
+            release,
+            release_id=123,
+            version="0.1.0-canary.3",
+            channel="canary",
+        )
+        for field, value, message in (
+            ("id", 124, "ID"),
+            ("tag_name", "v0.1.0-canary.4", "tag"),
+            ("draft", False, "hidden draft"),
+            ("prerelease", False, "prerelease state"),
+        ):
+            tampered = copy.deepcopy(release)
+            tampered[field] = value
+            with self.assertRaisesRegex(ToolchainError, message):
+                validate_cleanup_release_identity(
+                    tampered,
+                    release_id=123,
+                    version="0.1.0-canary.3",
+                    channel="canary",
+                )
+
+        resumed_then_published = copy.deepcopy(release)
+        resumed_then_published["draft"] = False
+        with self.assertRaisesRegex(ToolchainError, "hidden draft"):
+            validate_cleanup_release_identity(
+                resumed_then_published,
+                release_id=123,
+                version="0.1.0-canary.3",
+                channel="canary",
+            )
+
+    def test_canary_latest_guard_requires_the_exact_existing_stable_identity(self) -> None:
+        latest = {
+            "id": 321,
+            "tag_name": "v1.2.3",
+            "draft": False,
+            "prerelease": False,
+        }
+        validate_latest_release_unchanged(
+            latest,
+            expected_release_id=321,
+            expected_tag="v1.2.3",
+        )
+        for field, value, message in (
+            ("id", 322, "release ID"),
+            ("tag_name", "v1.2.4", "release tag"),
+            ("prerelease", True, "non-prerelease"),
+        ):
+            changed = copy.deepcopy(latest)
+            changed[field] = value
+            with self.assertRaisesRegex(ToolchainError, message):
+                validate_latest_release_unchanged(
+                    changed,
+                    expected_release_id=321,
+                    expected_tag="v1.2.3",
+                )
 
     def test_stable_promotion_requires_a_strict_core_version_upgrade(self) -> None:
         latest = {"tag_name": "v1.2.3+first-build", "draft": False, "prerelease": False}

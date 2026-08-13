@@ -29,6 +29,7 @@ jobs:
     environment:
       name: release-promotion
     permissions:
+      attestations: read
       contents: read
     defaults:
       run:
@@ -37,8 +38,6 @@ jobs:
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}
       TARGET: windows-x86_64
-      PUBLISHED_DIR: ${{ runner.temp }}/infield-toolchain-published-release
-      LATEST_MANIFEST_DIR: ${{ runner.temp }}/infield-toolchain-verified-latest-manifest
     steps:
       - name: Check out the protected verification workflow revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -46,8 +45,27 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Configure isolated verification paths
+        run: |
+          set -euo pipefail
+          {
+            echo "PUBLISHED_DIR=$RUNNER_TEMP/infield-toolchain-published-release"
+            echo "LATEST_MANIFEST_DIR=$RUNNER_TEMP/infield-toolchain-verified-latest-manifest"
+          } >> "$GITHUB_ENV"
+
       - name: Check protected verification workflow source policy
         run: python3 scripts/check_repository.py
+
+      - name: Confirm protected main did not move during approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$RUNNER_TEMP/protected-main-after-approval.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" > "$main_ref"
+          python3 scripts/validate_repository_ref.py "$main_ref" \
+            --branch main \
+            --expected-sha "$GITHUB_SHA"
 
       - name: Validate the verification request
         run: |
@@ -112,16 +130,6 @@ jobs:
           print(f"target_sha={sha}")
           PY
 
-      - name: Check out the published tag verifier revision
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ steps.published_tag.outputs.target_sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Check published tag verifier source policy before protected secrets
-        run: python3 scripts/check_repository.py
-
       - name: Download the exact published release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -175,6 +183,19 @@ jobs:
             --version "$VERSION" \
             --channel "$CHANNEL" \
             --expect-draft false
+          signer_workflow="github.com/$GITHUB_REPOSITORY/.github/workflows/build-candidate.yml"
+          for asset in \
+            "$PUBLISHED_DIR/infield-media-toolchain-manifest-v$VERSION.json" \
+            "$PUBLISHED_DIR/infield-media-toolchain-v$VERSION.spdx.json" \
+            "$PUBLISHED_DIR/infield-media-toolchain-$TARGET-v$VERSION.zip"; do
+            gh attestation verify "$asset" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$signer_workflow" \
+              --source-ref refs/heads/main \
+              --source-digest "$TAG_SHA" \
+              --signer-digest "$TAG_SHA" \
+              --deny-self-hosted-runners
+          done
           python3 scripts/validate_candidate.py \
             --directory "$PUBLISHED_DIR" \
             --version "$VERSION" \
