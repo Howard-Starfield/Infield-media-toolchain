@@ -166,8 +166,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             workflow.index("Verify stable latest manifest endpoint"),
         )
         self.assertIn("repos/$GITHUB_REPOSITORY/git/refs", workflow)
-        self.assertIn("--hostname uploads.github.com", workflow)
-        self.assertIn("releases/$release_id/assets?name=$name", workflow)
+        self.assertIn('value.startswith("https://uploads.github.com/")', workflow)
+        self.assertIn('"${upload_url}?name=$name"', workflow)
+        self.assertNotIn("--hostname uploads.github.com", workflow)
+        self.assertNotIn("releases/$release_id/assets?name=$name", workflow)
         self.assertNotIn("gh release upload", workflow)
         self.assertNotIn("gh release download", workflow)
         self.assertIn("releases/assets/{asset_id}", workflow)
