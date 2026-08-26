@@ -37,8 +37,6 @@ jobs:
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}
       TARGET: windows-x86_64
-      PUBLISHED_DIR: ${{ runner.temp }}/infield-toolchain-published-release
-      LATEST_MANIFEST_DIR: ${{ runner.temp }}/infield-toolchain-verified-latest-manifest
     steps:
       - name: Check out the protected verification workflow revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -48,6 +46,14 @@ jobs:
 
       - name: Check protected verification workflow source policy
         run: python3 scripts/check_repository.py
+
+      - name: Configure isolated verification paths
+        run: |
+          set -euo pipefail
+          {
+            echo "PUBLISHED_DIR=$RUNNER_TEMP/infield-toolchain-published-release"
+            echo "LATEST_MANIFEST_DIR=$RUNNER_TEMP/infield-toolchain-verified-latest-manifest"
+          } >> "$GITHUB_ENV"
 
       - name: Validate the verification request
         run: |

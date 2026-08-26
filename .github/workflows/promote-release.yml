@@ -50,9 +50,6 @@ jobs:
       CHANNEL: ${{ inputs.channel }}
       STABLE_CONFIRMATION: ${{ inputs.stable_confirmation }}
       TARGET: windows-x86_64
-      CANDIDATE_DIR: ${{ runner.temp }}/infield-toolchain-candidate
-      REMOTE_VERIFY_DIR: ${{ runner.temp }}/infield-toolchain-remote-verify
-      LATEST_MANIFEST_DIR: ${{ runner.temp }}/infield-toolchain-latest-manifest
     steps:
       - name: Check out the protected promotion workflow revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -62,6 +59,15 @@ jobs:
 
       - name: Check protected workflow source policy
         run: python3 scripts/check_repository.py
+
+      - name: Configure isolated promotion paths
+        run: |
+          set -euo pipefail
+          {
+            echo "CANDIDATE_DIR=$RUNNER_TEMP/infield-toolchain-candidate"
+            echo "REMOTE_VERIFY_DIR=$RUNNER_TEMP/infield-toolchain-remote-verify"
+            echo "LATEST_MANIFEST_DIR=$RUNNER_TEMP/infield-toolchain-latest-manifest"
+          } >> "$GITHUB_ENV"
 
       - name: Validate the promotion request and source run
         id: source_run
