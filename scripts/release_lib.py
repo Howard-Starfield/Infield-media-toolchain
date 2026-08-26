@@ -36,14 +36,12 @@ HTTPS_ABSOLUTE_URL_RE = re.compile(
 )
 V1_COMPONENT_PATHS = {
     "ffmpeg": "bin/ffmpeg.exe",
-    "ffprobe": "bin/ffprobe.exe",
     "yt_dlp": "bin/yt-dlp.exe",
     "deno": "bin/deno.exe",
 }
 KNOWN_COMPONENT_KINDS = tuple(V1_COMPONENT_PATHS)
 V1_COMPONENT_SOURCE_PACKAGE_IDS = {
     "ffmpeg": "ffmpeg",
-    "ffprobe": "ffmpeg",
     "yt_dlp": "yt-dlp",
     "deno": "deno",
 }
@@ -64,7 +62,6 @@ V1_SOURCE_PACKAGE_LICENSES = {
 }
 V1_COMPONENT_FILE_LICENSE_CONCLUSIONS = {
     "ffmpeg": "LGPL-3.0-or-later",
-    "ffprobe": "LGPL-3.0-or-later",
     # The standalone is a PyInstaller bundle with third-party licenses listed
     # in the included THIRD_PARTY_LICENSES file.  v1 does not inventory those
     # embedded dependencies, so it cannot make a concluded executable claim.

@@ -8,13 +8,14 @@ relax the contract.
 
 ## Why LinkedVault uses this toolchain
 
-LinkedVault’s YouTube provider requires the same four reviewed helpers
-(`ffmpeg`, `ffprobe`, `yt-dlp`, `deno`). Shipping ~328 MB of sidecars in every
-NSIS installer is optional. The preferred size-preserving path is:
+LinkedVault’s YouTube provider requires three reviewed helpers (`ffmpeg`,
+`yt-dlp`, `deno`). LinkedVault uses the bundled `ffmpeg` for both yt-dlp merge
+and post-download media verification, so a separate `ffprobe` binary is not
+shipped. The preferred size-preserving path is:
 
 1. keep the LinkedVault app installer small;
-2. on first YouTube use (or an explicit “Install media tools” action), fetch
-   this repository’s stable `manifest.json`;
+2. on first YouTube use (or an explicit “Download YouTube helpers” action),
+   fetch this repository’s stable `manifest.json`;
 3. verify the Ed25519 signature with a **build-time pinned** public key;
 4. download, extract, and hash-check the platform archive;
 5. only then admit helper execution.
@@ -31,7 +32,7 @@ runtime. The reviewed pins live in this toolchain’s release manifest.
 | --- | --- |
 | yt-dlp | `2026.08.19` (`66674953…`) |
 | deno | `2.9.5` zip (`171efab55…`) |
-| ffmpeg / ffprobe | BtbN `n9.0.1-6-g9d4ca21220` LGPL win64 (`ccaa910d…` archive) |
+| ffmpeg | BtbN `n9.0.1-6-g9d4ca21220` LGPL win64 (`ccaa910d…` archive) |
 
 When either side bumps a helper, update **both** the toolchain sources pin
 and LinkedVault’s lock (or stop treating the old lock as the launch gate and
@@ -48,7 +49,6 @@ Recommended Windows path:
 ```text
 %LINKVAULT_DATA_DIR%\media-toolchain\<manifest-version>\
   bin\ffmpeg.exe
-  bin\ffprobe.exe
   bin\yt-dlp.exe
   bin\deno.exe
   licenses\...
@@ -66,9 +66,7 @@ Reasons:
 
 ## Helper resolution for LinkedVault
 
-LinkedVault’s managed-process port currently looks for helpers next to the
-main executable. For toolchain installs, resolve the active toolchain root
-first:
+LinkedVault resolves the active toolchain root under `LinkVaultData` first:
 
 1. read the recorded current toolchain version under `LinkVaultData`;
 2. open `...\media-toolchain\<version>\bin\<name>.exe`;
@@ -76,7 +74,9 @@ first:
    before every launch (same fail-closed policy as today);
 4. pass the verified `ffmpeg` directory to yt-dlp via `--ffmpeg-location`
    and Deno via `--js-runtimes` exactly as the existing managed-process
-   adapter already does for bundled sidecars.
+   adapter already does for bundled sidecars;
+5. run post-download media verification through the same bundled `ffmpeg`
+   binary (`-print_format json -show_format -show_streams`).
 
 Do not copy unverified files beside `linkvault.exe`. If a flat install-dir
 layout is required later, promote only after the same post-extract hash

@@ -48,7 +48,7 @@
       "required": ["kind", "path", "sha256"],
       "properties": {
         "kind": {
-          "enum": ["ffmpeg", "ffprobe", "yt_dlp", "deno"]
+          "enum": ["ffmpeg", "yt_dlp", "deno"]
         },
         "path": { "$ref": "#/$defs/path" },
         "sha256": { "$ref": "#/$defs/sha256" },
@@ -61,12 +61,6 @@
               "properties": {
                 "kind": { "const": "ffmpeg" },
                 "path": { "const": "bin/ffmpeg.exe" }
-              }
-            },
-            {
-              "properties": {
-                "kind": { "const": "ffprobe" },
-                "path": { "const": "bin/ffprobe.exe" }
               }
             },
             {
@@ -96,17 +90,12 @@
         "archive": { "$ref": "#/$defs/archive" },
         "components": {
           "type": "array",
-          "minItems": 4,
-          "maxItems": 4,
+          "minItems": 3,
+          "maxItems": 3,
           "items": { "$ref": "#/$defs/component" },
           "allOf": [
             {
               "contains": { "type": "object", "properties": { "kind": { "const": "ffmpeg" } }, "required": ["kind"] },
-              "minContains": 1,
-              "maxContains": 1
-            },
-            {
-              "contains": { "type": "object", "properties": { "kind": { "const": "ffprobe" } }, "required": ["kind"] },
               "minContains": 1,
               "maxContains": 1
             },

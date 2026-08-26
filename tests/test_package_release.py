@@ -36,7 +36,6 @@ class PackageReleaseTests(unittest.TestCase):
                 downloads / ffmpeg["filename"],
                 {
                     f"{ffmpeg['extract']['root']}/bin/ffmpeg.exe": b"ffmpeg-test",
-                    f"{ffmpeg['extract']['root']}/bin/ffprobe.exe": b"ffprobe-test",
                     f"{ffmpeg['extract']['root']}/LICENSE.txt": b"LGPL test notice",
                 },
             )
@@ -75,7 +74,6 @@ class PackageReleaseTests(unittest.TestCase):
                     [
                         "bin/deno.exe",
                         "bin/ffmpeg.exe",
-                        "bin/ffprobe.exe",
                         "bin/yt-dlp.exe",
                         "licenses/THIRD_PARTY_NOTICES.md",
                         "licenses/deno-LICENSE.md",

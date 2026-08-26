@@ -39,7 +39,6 @@
                 "max_uncompressed_bytes": 805306368,
                 "files": [
                   { "source": "bin/ffmpeg.exe", "destination": "bin/ffmpeg.exe", "kind": "ffmpeg" },
-                  { "source": "bin/ffprobe.exe", "destination": "bin/ffprobe.exe", "kind": "ffprobe" },
                   { "source": "LICENSE.txt", "destination": "licenses/ffmpeg-LGPL.txt" }
                 ]
               }

@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseLibTests(unittest.TestCase):
-    def test_manifest_schema_requires_one_windows_platform_and_all_four_unique_kinds(self) -> None:
+    def test_manifest_schema_requires_one_windows_platform_and_all_three_unique_kinds(self) -> None:
         schema = load_json(ROOT / "schema" / "manifest.schema.json")
         self.assertEqual(schema["properties"]["schema_version"], {"type": "integer", "const": 1})
         platforms = schema["properties"]["platforms"]
@@ -43,10 +43,10 @@ class ReleaseLibTests(unittest.TestCase):
         platform = schema["$defs"]["windowsPlatform"]
         self.assertEqual(platform["properties"]["target"], {"const": "windows-x86_64"})
         components = platform["properties"]["components"]
-        self.assertEqual((components["minItems"], components["maxItems"]), (4, 4))
+        self.assertEqual((components["minItems"], components["maxItems"]), (3, 3))
         self.assertEqual(
             {rule["contains"]["properties"]["kind"]["const"] for rule in components["allOf"]},
-            {"ffmpeg", "ffprobe", "yt_dlp", "deno"},
+            {"ffmpeg", "yt_dlp", "deno"},
         )
         self.assertTrue(
             all(rule["minContains"] == rule["maxContains"] == 1 for rule in components["allOf"])
@@ -73,7 +73,7 @@ class ReleaseLibTests(unittest.TestCase):
         canonical = canonical_manifest_payload(manifest)
         self.assertEqual(
             hashlib.sha256(canonical).hexdigest(),
-            "a433749e514eb702260960d3659fee41aeb66067ab8dde34caf6a96044092bac",
+            "1bde81cddd8de30362a40e917e6b2809070fdc6fa13bbc0fc128bedc1608b9ad",
         )
         self.assertFalse(canonical.endswith(b"\n"))
         self.assertNotIn(b"signature", canonical)
