@@ -199,19 +199,12 @@ jobs:
             set +e
             if [[ "$created_draft" == 1 ]]; then
               # Prefer deleting by release id when available; fall back to tag.
+              release_id=""
               if [[ -f "$release_json" ]]; then
-                release_id="$(python3 - "$release_json" <<'PY'
-import json
-import sys
-value = json.load(open(sys.argv[1], encoding="utf-8")).get("id")
-print(value if type(value) is int else "")
-PY
-)"
-                if [[ -n "$release_id" ]]; then
-                  gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"
-                else
-                  gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
-                fi
+                release_id="$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")).get("id"); print(value if type(value) is int else "")' "$release_json")"
+              fi
+              if [[ -n "$release_id" ]]; then
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"
               else
                 gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
               fi
