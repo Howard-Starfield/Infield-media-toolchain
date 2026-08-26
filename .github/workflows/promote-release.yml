@@ -273,19 +273,18 @@ jobs:
               print(asset["name"])
           PY
           release_id="$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")).get("id"); assert type(value) is int, "draft release response has no numeric id"; print(value)' "$release_json")"
+          upload_url="$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")).get("upload_url") or ""; assert value.startswith("https://uploads.github.com/"), "draft release missing uploads.github.com upload_url"; print(value.split("{", 1)[0])' "$release_json")"
           for asset in "$CANDIDATE_DIR"/*; do
             [[ -f "$asset" && ! -L "$asset" ]] || continue
             name="$(basename "$asset")"
             if grep --fixed-strings --line-regexp --quiet -- "$name" "$existing_assets"; then
               continue
             fi
-            # Upload by release id on the uploads host. Drafts created through
-            # the Releases API are not always resolvable by tag for CLI helpers,
-            # and asset uploads are rejected on api.github.com.
+            # Upload with the release's absolute upload_url. `gh api --hostname
+            # uploads.github.com` incorrectly targets api.uploads.github.com.
             gh api --method POST \
-              --hostname uploads.github.com \
               -H "Content-Type: application/octet-stream" \
-              "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$name" \
+              "${upload_url}?name=$name" \
               --input "$asset" > /dev/null
           done
 
