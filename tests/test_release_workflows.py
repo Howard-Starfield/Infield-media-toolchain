@@ -172,6 +172,11 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("scripts/package_release.py", workflow)
         self.assertNotIn("scripts/sign_manifest.py", workflow)
         self.assertNotIn("${{ secrets.MANIFEST_SIGNING_KEY }}", workflow)
+        self.assertIn("Configure isolated promotion paths", workflow)
+        self.assertIn('echo "CANDIDATE_DIR=$RUNNER_TEMP/infield-toolchain-candidate"', workflow)
+        self.assertNotIn("CANDIDATE_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("REMOTE_VERIFY_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("LATEST_MANIFEST_DIR: ${{ runner.temp }}", workflow)
         self.assertLess(
             workflow.index("Check protected workflow source policy"),
             workflow.index("MANIFEST_SIGNING_KEY_ID"),
@@ -202,6 +207,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         self.assertIn("Verify stable latest manifest endpoint without mutation", workflow)
         self.assertIn('retry_asset_to_file "$latest_asset_id"', workflow)
         self.assertIn("for attempt in 1 2 3 4 5", workflow)
+        self.assertIn("Configure isolated verification paths", workflow)
+        self.assertIn('echo "PUBLISHED_DIR=$RUNNER_TEMP/infield-toolchain-published-release"', workflow)
+        self.assertNotIn("PUBLISHED_DIR: ${{ runner.temp }}", workflow)
+        self.assertNotIn("LATEST_MANIFEST_DIR: ${{ runner.temp }}", workflow)
         self.assertLess(
             workflow.index("Check protected verification workflow source policy"),
             workflow.index("MANIFEST_SIGNING_KEY_ID"),
