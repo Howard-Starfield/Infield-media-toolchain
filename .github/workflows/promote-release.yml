@@ -198,7 +198,23 @@ jobs:
             status=$?
             set +e
             if [[ "$created_draft" == 1 ]]; then
-              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+              # Prefer deleting by release id when available; fall back to tag.
+              if [[ -f "$release_json" ]]; then
+                release_id="$(python3 - "$release_json" <<'PY'
+import json
+import sys
+value = json.load(open(sys.argv[1], encoding="utf-8")).get("id")
+print(value if type(value) is int else "")
+PY
+)"
+                if [[ -n "$release_id" ]]; then
+                  gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id"
+                else
+                  gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+                fi
+              else
+                gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+              fi
             fi
             if [[ "$created_tag" == 1 ]]; then
               gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag"
@@ -232,18 +248,21 @@ jobs:
               --expect-draft true \
               --allow-partial-assets
           else
-            release_flags=(--draft)
+            prerelease=false
             if [[ "$CHANNEL" == 'canary' ]]; then
-              release_flags+=(--prerelease)
+              prerelease=true
             fi
-            gh release create "$tag" \
-              --repo "$GITHUB_REPOSITORY" \
-              --verify-tag \
-              --title "Infield Media Toolchain v$VERSION" \
-              --notes "Promoted unchanged from verified candidate run $CANDIDATE_RUN_ID." \
-              "${release_flags[@]}"
+            # Create the draft through the Releases API so the lightweight tag is
+            # bound immediately. Draft creation via the CLI verify-tag path can
+            # emit an untagged draft right after a freshly created tag ref.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f "tag_name=$tag" \
+              -f "target_commitish=$CANDIDATE_SHA" \
+              -f "name=Infield Media Toolchain v$VERSION" \
+              -f "body=Promoted unchanged from verified candidate run $CANDIDATE_RUN_ID." \
+              -F "draft=true" \
+              -F "prerelease=$prerelease" > "$release_json"
             created_draft=1
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
             python3 scripts/validate_release_publication.py release \
               --json "$release_json" \
               --candidate-directory "$CANDIDATE_DIR" \
