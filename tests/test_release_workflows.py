@@ -58,7 +58,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         self.assertEqual(
             yt_dlp_notices["sha256"],
-            "d51ddc850afe142209f7c8571ca587e377f727e3f49baded547f4e165dbe1956",
+            "472aefe951c7db35e1657c1d13fd337140511ed6f2b329205105ad441c5a02b7",
         )
 
     def test_candidate_workflow_is_manual_signed_immutable_and_attested(self) -> None:
