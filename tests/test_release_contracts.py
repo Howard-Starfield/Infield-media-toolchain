@@ -91,20 +91,13 @@ class ReleaseContractsTests(unittest.TestCase):
 
         conflicting = copy.deepcopy(config)
         artifacts = conflicting["components"][0]["platforms"]["windows-x86_64"]["artifacts"]
-        primary = artifacts[0]
-        primary["extract"]["files"] = [
-            entry for entry in primary["extract"]["files"] if entry.get("kind") != "ffprobe"
-        ]
-        ffprobe_artifact = copy.deepcopy(primary)
-        ffprobe_artifact["id"] = "ffprobe-lgpl-win64"
-        ffprobe_artifact["extract"]["files"] = [
-            {"source": "bin/ffprobe.exe", "destination": "bin/ffprobe.exe", "kind": "ffprobe"}
-        ]
-        ffprobe_artifact["source_package"]["notice"] = "docs/THIRD_PARTY_NOTICES.md#conflict"
-        artifacts.append(ffprobe_artifact)
-        with self.assertRaisesRegex(ToolchainError, "sharing an SPDX identity"):
+        duplicate = copy.deepcopy(artifacts[0])
+        duplicate["id"] = "ffmpeg-lgpl-win64-copy"
+        duplicate["source_package"]["notice"] = "docs/THIRD_PARTY_NOTICES.md#conflict"
+        artifacts.append(duplicate)
+        with self.assertRaisesRegex(ToolchainError, "duplicate upstream artifact provenance"):
             source_packages_by_id(conflicting, "windows-x86_64")
-        with self.assertRaisesRegex(ToolchainError, "sharing an SPDX identity"):
+        with self.assertRaisesRegex(ToolchainError, "must produce every v1 component exactly once"):
             validate_source_config(conflicting)
 
     def test_rust_trust_entry_uses_only_the_raw_32_byte_ed25519_key(self) -> None:
@@ -150,22 +143,18 @@ class ReleaseContractsTests(unittest.TestCase):
             ("SPDXRef-Package-Toolchain", "DEPENDS_ON", "SPDXRef-Source-yt-dlp"),
             relationships,
         )
-        self.assertIn(
-            ("SPDXRef-File-ffprobe", "GENERATED_FROM", "SPDXRef-Source-ffmpeg"),
-            relationships,
-        )
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            write_compact_json(directory / "infield-media-toolchain-v0.1.0.spdx.json", sbom)
+            write_compact_json(directory / "infield-media-toolchain-v0.1.1.spdx.json", sbom)
             validate_sbom(directory, manifest, "windows-x86_64", config)
             namespace = sbom["documentNamespace"]
             sbom["documentNamespace"] = "https://example.test/reused-namespace"
-            write_compact_json(directory / "infield-media-toolchain-v0.1.0.spdx.json", sbom)
+            write_compact_json(directory / "infield-media-toolchain-v0.1.1.spdx.json", sbom)
             with self.assertRaisesRegex(ToolchainError, "immutable archive hash"):
                 validate_sbom(directory, manifest, "windows-x86_64", config)
             sbom["documentNamespace"] = namespace
             files["SPDXRef-File-yt_dlp"]["licenseConcluded"] = "Unlicense"
-            write_compact_json(directory / "infield-media-toolchain-v0.1.0.spdx.json", sbom)
+            write_compact_json(directory / "infield-media-toolchain-v0.1.1.spdx.json", sbom)
             with self.assertRaisesRegex(ToolchainError, "file provenance"):
                 validate_sbom(directory, manifest, "windows-x86_64", config)
             files["SPDXRef-File-yt_dlp"]["licenseConcluded"] = "NOASSERTION"
@@ -176,7 +165,7 @@ class ReleaseContractsTests(unittest.TestCase):
                     "relatedSpdxElement": "SPDXRef-File-yt_dlp",
                 }
             )
-            write_compact_json(directory / "infield-media-toolchain-v0.1.0.spdx.json", sbom)
+            write_compact_json(directory / "infield-media-toolchain-v0.1.1.spdx.json", sbom)
             with self.assertRaisesRegex(ToolchainError, "filesAnalyzed:false"):
                 validate_sbom(directory, manifest, "windows-x86_64", config)
 
@@ -184,7 +173,7 @@ class ReleaseContractsTests(unittest.TestCase):
         manifest_bytes = (ROOT / "manifests" / "stable.example.json").read_bytes()
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            manifest_path = directory / "infield-media-toolchain-manifest-v0.1.0.json"
+            manifest_path = directory / "infield-media-toolchain-manifest-v0.1.1.json"
             manifest_path.write_bytes(manifest_bytes)
             alias = directory / "manifest.json"
             alias.write_bytes(manifest_bytes)

@@ -14,7 +14,7 @@ paths each backend must validate.
 ## Decision
 
 Each release contains one signed manifest and one outer archive per target.
-The archive directly contains `bin/ffmpeg.exe`, `bin/ffprobe.exe`,
+The archive directly contains `bin/ffmpeg.exe`,
 `bin/yt-dlp.exe`, and `bin/deno.exe`, plus notices/licenses. Manifest v1 lists
 each executable separately by kind, path, hash, and optional size. The root
 manifest signature is Ed25519 over the fixed-order canonical payload excluding

@@ -30,7 +30,7 @@ security-critical parser and validator are still normative because JSON Schema
 cannot detect duplicate JSON object members after parsing or enforce every
 byte-level rule below.
 
-The only v1 component kinds are `ffmpeg`, `ffprobe`, `yt_dlp`, and `deno`.
+The only v1 component kinds are `ffmpeg`, `yt_dlp`, and `deno`.
 Unknown fields, duplicate JSON keys, duplicate targets, duplicate component
 kinds, unsafe paths, unexpected component kinds, an unknown `key_id`, and a
 signature that is not exactly 64 decoded bytes must be rejected.
@@ -41,7 +41,7 @@ URLs use only ASCII letters, digits, `.`, `_`, `-`, and `/`; they reject empty,
 `.` or `..` segments, drive prefixes, backslashes, and traversal. The Python
 reference validator and each consumer's Rust validator enforce the same rules.
 For v1, component paths are stricter still: the only accepted paths are
-`bin/ffmpeg.exe`, `bin/ffprobe.exe`, `bin/yt-dlp.exe`, and `bin/deno.exe`,
+`bin/ffmpeg.exe`, `bin/yt-dlp.exe`, and `bin/deno.exe`,
 matched to their respective kinds. Nested or alternative executable paths are
 not a v1 extension point.
 
@@ -113,15 +113,16 @@ use the stable endpoint.
    **1,024 archive members** and **1,610,612,736 uncompressed bytes (1.5 GiB)**;
    enforce those limits before extraction.
 5. Verify every listed component's normalized relative path, size, and SHA-256
-   after extraction. Require all four v1 kinds for this first target; reject
+   after extraction. Require all three v1 kinds for this first target; reject
    extra executable files under `bin/`.
 6. Atomically replace the installed version only after all checks succeed.
    Preserve the prior known-good installation for rollback.
 
 Readiness is derived by the consumer, not encoded as another manifest field:
-`media-core` needs `ffmpeg` and `ffprobe`; `web-media` needs `yt_dlp`, `deno`,
-and a ready media-core. Do not expose web-media as installed if media-core is
-missing or mismatched. LinkedVault install-root guidance is in
+`media-core` needs `ffmpeg`; `web-media` needs `yt_dlp`, `deno`, and a ready
+media-core. Do not expose web-media as installed if media-core is missing or
+mismatched. LinkedVault uses `ffmpeg` for post-download media verification as
+well as yt-dlp merge; it does not require a separate `ffprobe` binary. LinkedVault install-root guidance is in
 [LINKEDVAULT_CONSUMER.md](LINKEDVAULT_CONSUMER.md).
 
 ## Stable release ordering

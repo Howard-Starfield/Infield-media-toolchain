@@ -6,14 +6,16 @@ and [LinkedVault](https://github.com/Howard-Starfield/LinkVault-Linkedin-Learnin
 It contains **no executable binaries**. GitHub Release assets contain the
 reviewed distribution.
 
-The initial target is `windows-x86_64` and has four installable files:
+The initial target is `windows-x86_64` and has three installable files:
 
-- `ffmpeg` and `ffprobe`, sourced from BtbN's explicitly LGPL FFmpeg build;
+- `ffmpeg`, sourced from BtbN's explicitly LGPL FFmpeg build;
 - `yt_dlp`, sourced from the official yt-dlp standalone release; and
 - `deno`, sourced from the official Deno release.
 
-Consumers treat `ffmpeg` and `ffprobe` as **media-core**, and `yt_dlp` plus
-`deno` as **web-media**. `web-media` is usable only when media-core is ready.
+Consumers treat `ffmpeg` as **media-core**, and `yt_dlp` plus `deno` as
+**web-media**. `web-media` is usable only when media-core is ready. LinkedVault
+uses bundled `ffmpeg` for both yt-dlp merge and post-download media probing, so
+a separate `ffprobe` binary is not shipped.
 
 ## What a release proves
 
