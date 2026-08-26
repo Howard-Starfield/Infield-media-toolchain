@@ -279,9 +279,11 @@ jobs:
             if grep --fixed-strings --line-regexp --quiet -- "$name" "$existing_assets"; then
               continue
             fi
-            # Upload by release id. Drafts created through the Releases API are
-            # not always resolvable by tag name for CLI asset upload.
+            # Upload by release id on the uploads host. Drafts created through
+            # the Releases API are not always resolvable by tag for CLI helpers,
+            # and asset uploads are rejected on api.github.com.
             gh api --method POST \
+              --hostname uploads.github.com \
               -H "Content-Type: application/octet-stream" \
               "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$name" \
               --input "$asset" > /dev/null
