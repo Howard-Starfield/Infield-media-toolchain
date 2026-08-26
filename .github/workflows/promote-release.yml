@@ -272,16 +272,22 @@ jobs:
           for asset in json.load(open(sys.argv[1], encoding="utf-8")).get("assets", []):
               print(asset["name"])
           PY
+          release_id="$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")).get("id"); assert type(value) is int, "draft release response has no numeric id"; print(value)' "$release_json")"
           for asset in "$CANDIDATE_DIR"/*; do
             [[ -f "$asset" && ! -L "$asset" ]] || continue
             name="$(basename "$asset")"
             if grep --fixed-strings --line-regexp --quiet -- "$name" "$existing_assets"; then
               continue
             fi
-            gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY"
+            # Upload by release id. Drafts created through the Releases API are
+            # not always resolvable by tag name for CLI asset upload.
+            gh api --method POST \
+              -H "Content-Type: application/octet-stream" \
+              "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$name" \
+              --input "$asset" > /dev/null
           done
 
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$release_json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$release_json"
           python3 scripts/validate_release_publication.py release \
             --json "$release_json" \
             --candidate-directory "$CANDIDATE_DIR" \
@@ -308,11 +314,42 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MANIFEST_SIGNING_KEY_ID: ${{ secrets.MANIFEST_SIGNING_KEY_ID }}
+          RELEASE_ID: ${{ steps.draft_release.outputs.release_id }}
         run: |
           set -euo pipefail
-          tag="v$VERSION"
+          [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo 'draft release ID is invalid' >&2
+            exit 1
+          }
           mkdir -p "$REMOTE_VERIFY_DIR"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$REMOTE_VERIFY_DIR"
+          release_json="$RUNNER_TEMP/draft-release-for-download.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$release_json"
+          python3 - "$release_json" "$REMOTE_VERIFY_DIR" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          release = json.load(open(sys.argv[1], encoding="utf-8"))
+          destination = sys.argv[2]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          for asset in release.get("assets", []):
+              name = asset["name"]
+              asset_id = asset["id"]
+              if type(asset_id) is not int:
+                  raise SystemExit(f"asset {name!r} has no numeric id")
+              path = os.path.join(destination, name)
+              subprocess.check_call(
+                  [
+                      "gh",
+                      "api",
+                      "--header",
+                      "Accept: application/octet-stream",
+                      f"repos/{repo}/releases/assets/{asset_id}",
+                  ],
+                  stdout=open(path, "wb"),
+              )
+          PY
           python3 scripts/validate_release_publication.py assets \
             --candidate-directory "$CANDIDATE_DIR" \
             --remote-directory "$REMOTE_VERIFY_DIR"

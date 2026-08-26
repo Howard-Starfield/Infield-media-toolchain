@@ -166,8 +166,10 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
             workflow.index("Verify stable latest manifest endpoint"),
         )
         self.assertIn("repos/$GITHUB_REPOSITORY/git/refs", workflow)
-        self.assertIn("gh release upload", workflow)
-        self.assertIn("gh release download", workflow)
+        self.assertIn("releases/$release_id/assets?name=$name", workflow)
+        self.assertNotIn("gh release upload", workflow)
+        self.assertNotIn("gh release download", workflow)
+        self.assertIn("releases/assets/{asset_id}", workflow)
         self.assertIn("--method PATCH", workflow)
         self.assertIn("Re-download and verify hidden release bytes", workflow)
         self.assertIn('-f "sha=$CANDIDATE_SHA"', workflow)
