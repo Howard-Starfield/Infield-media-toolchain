@@ -7,10 +7,10 @@ and license files into `licenses/` alongside the tools.
 ## FFmpeg and FFprobe
 
 `ffmpeg` and `ffprobe` are promoted from BtbN's specifically selected
-`win64-lgpl` build, not a GPL build. FFmpeg is licensed under LGPL-2.1-or-later
-when configured without GPL-only components. The release retains the upstream
-`LICENSE.txt` and identifies its BtbN artifact, timestamped upstream release
-coordinate, and reviewed SHA-256 in `config/sources.json`. The BtbN
+`win64-lgpl` build, not a GPL build. The current reviewed pin concludes
+LGPL-3.0-or-later for this FFmpeg 9 LGPL artifact. The release retains the
+upstream `LICENSE.txt` and identifies its BtbN artifact, timestamped upstream
+release coordinate, and reviewed SHA-256 in `config/sources.json`. The BtbN
 `autobuild-*` coordinate is mutable and must not be treated as a cryptographic
 identity.
 
@@ -37,8 +37,8 @@ selected Windows asset, so the reviewed pin and sidecar must both match.
 The SPDX SBOM records separate reviewed source packages for FFmpeg, yt-dlp,
 and Deno from explicit per-artifact metadata in `config/sources.json`; it does
 not infer individual versions from the combined web-media component version.
-Those source packages declare LGPL-2.1-or-later, Unlicense, and MIT,
-respectively. The FFmpeg/ffprobe files conclude `LGPL-2.1-or-later` and the
+Those source packages declare LGPL-3.0-or-later, Unlicense, and MIT,
+respectively. The FFmpeg/ffprobe files conclude `LGPL-3.0-or-later` and the
 Deno file concludes `MIT`, each with a `GENERATED_FROM` relationship to its
 upstream package. The `yt_dlp.exe` standalone is a PyInstaller bundle whose
 included `THIRD_PARTY_LICENSES.txt` covers additional dependencies, so its file

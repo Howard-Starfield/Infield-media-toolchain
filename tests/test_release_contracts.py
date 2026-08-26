@@ -125,14 +125,14 @@ class ReleaseContractsTests(unittest.TestCase):
         sbom = build_sbom(config, manifest, platform, "windows-x86_64", "2026-08-09T00:00:00Z")
         packages = {package["SPDXID"]: package for package in sbom["packages"]}
         self.assertTrue(sbom["documentNamespace"].endswith(platform["archive"]["sha256"]))
-        self.assertEqual(packages["SPDXRef-Source-ffmpeg"]["licenseDeclared"], "LGPL-2.1-or-later")
+        self.assertEqual(packages["SPDXRef-Source-ffmpeg"]["licenseDeclared"], "LGPL-3.0-or-later")
         self.assertEqual(packages["SPDXRef-Source-yt-dlp"]["licenseDeclared"], "Unlicense")
         self.assertEqual(packages["SPDXRef-Source-deno"]["licenseDeclared"], "MIT")
         self.assertEqual(packages["SPDXRef-Source-deno"]["versionInfo"], "2.9.5")
         files = {file["SPDXID"]: file for file in sbom["files"]}
         self.assertEqual(files["SPDXRef-File-yt_dlp"]["licenseConcluded"], "NOASSERTION")
         self.assertEqual(files["SPDXRef-File-deno"]["licenseConcluded"], "MIT")
-        self.assertEqual(files["SPDXRef-File-ffmpeg"]["licenseConcluded"], "LGPL-2.1-or-later")
+        self.assertEqual(files["SPDXRef-File-ffmpeg"]["licenseConcluded"], "LGPL-3.0-or-later")
         self.assertEqual(files["SPDXRef-File-yt_dlp"]["licenseInfoInFiles"], ["NOASSERTION"])
         relationships = {
             (item["spdxElementId"], item["relationshipType"], item["relatedSpdxElement"])

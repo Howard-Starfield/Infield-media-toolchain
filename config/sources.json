@@ -4,10 +4,10 @@
   "components": [
     {
       "id": "media-core",
-      "version": "N-125907-ga7e72069f1",
+      "version": "n9.0.1-6-g9d4ca21220-20260820",
       "depends_on": [],
       "license": {
-        "spdx": "LGPL-2.1-or-later",
+        "spdx": "LGPL-3.0-or-later",
         "notice": "docs/THIRD_PARTY_NOTICES.md#ffmpeg-and-ffprobe"
       },
       "platforms": {
@@ -15,26 +15,26 @@
           "artifacts": [
             {
               "id": "ffmpeg-lgpl-win64",
-              "filename": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip",
-              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip",
-              "sha256": "a74ad9068f12355118111a57111d548882c0a59f2520ad3e65188aa52a02ff9c",
+              "filename": "ffmpeg-n9.0.1-6-g9d4ca21220-win64-lgpl-9.0.zip",
+              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-20-13-45/ffmpeg-n9.0.1-6-g9d4ca21220-win64-lgpl-9.0.zip",
+              "sha256": "ccaa910db95451121482a5ebcb8c682123cb4f8a5bd5170fde4a814d7b437772",
               "source_package": {
                 "id": "ffmpeg",
                 "name": "FFmpeg",
-                "version": "N-125907-ga7e72069f1",
-                "license": "LGPL-2.1-or-later",
-                "file_license_concluded": "LGPL-2.1-or-later",
+                "version": "n9.0.1-6-g9d4ca21220-20260820",
+                "license": "LGPL-3.0-or-later",
+                "file_license_concluded": "LGPL-3.0-or-later",
                 "notice": "docs/THIRD_PARTY_NOTICES.md#ffmpeg-and-ffprobe",
-                "download_location": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip"
+                "download_location": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-20-13-45/ffmpeg-n9.0.1-6-g9d4ca21220-win64-lgpl-9.0.zip"
               },
               "upstream_checksum": {
-                "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-02-13-17/checksums.sha256",
+                "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-20-13-45/checksums.sha256",
                 "filename": "checksums.sha256",
-                "expected_entry": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl.zip"
+                "expected_entry": "ffmpeg-n9.0.1-6-g9d4ca21220-win64-lgpl-9.0.zip"
               },
               "extract": {
                 "format": "zip",
-                "root": "ffmpeg-N-125907-ga7e72069f1-win64-lgpl",
+                "root": "ffmpeg-n9.0.1-6-g9d4ca21220-win64-lgpl-9.0",
                 "max_members": 4096,
                 "max_uncompressed_bytes": 805306368,
                 "files": [
@@ -51,7 +51,7 @@
     },
     {
       "id": "web-media",
-      "version": "2026.07.04+deno.2.9.5",
+      "version": "2026.08.19+deno.2.9.5",
       "depends_on": ["media-core"],
       "license": {
         "spdx": "Unlicense AND MIT",
@@ -63,23 +63,23 @@
             {
               "id": "yt-dlp-win64",
               "filename": "yt-dlp.exe",
-              "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/yt-dlp.exe",
-              "sha256": "52fe3c26dcf71fbdc85b528589020bb0b8e383155cfa81b64dd447bbe35e24b8",
+              "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe",
+              "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a",
               "source_package": {
                 "id": "yt-dlp",
                 "name": "yt-dlp",
-                "version": "2026.07.04",
+                "version": "2026.08.19",
                 "license": "Unlicense",
                 "file_license_concluded": "NOASSERTION",
                 "notice": "docs/THIRD_PARTY_NOTICES.md#yt-dlp-and-deno",
-                "download_location": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/yt-dlp.exe"
+                "download_location": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe"
               },
               "upstream_checksum": {
-                "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/SHA2-256SUMS",
+                "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS",
                 "filename": "SHA2-256SUMS",
                 "expected_entry": "yt-dlp.exe",
                 "signature": {
-                  "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/SHA2-256SUMS.sig",
+                  "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS.sig",
                   "key_path": "third_party/keys/yt-dlp-public.key",
                   "fingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
                 }
@@ -124,14 +124,14 @@
           "supplemental_files": [
             {
               "filename": "yt-dlp-LICENSE",
-              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/fdec00e0bf530dc6c3cc7b1dd780e95d9ae460e9/LICENSE",
+              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/3a08beaf031ab68f966401ead017ac81fe8486cf/LICENSE",
               "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
               "destination": "licenses/yt-dlp-LICENSE"
             },
             {
               "filename": "yt-dlp-THIRD_PARTY_LICENSES.txt",
-              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/fdec00e0bf530dc6c3cc7b1dd780e95d9ae460e9/THIRD_PARTY_LICENSES.txt",
-              "sha256": "b085c65586a953cdb4b13c6390d63ec984d66912e4b6a19e66ba3582f2ed104b",
+              "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/3a08beaf031ab68f966401ead017ac81fe8486cf/THIRD_PARTY_LICENSES.txt",
+              "sha256": "d51ddc850afe142209f7c8571ca587e377f727e3f49baded547f4e165dbe1956",
               "destination": "licenses/yt-dlp-THIRD_PARTY_LICENSES.txt"
             },
             {
