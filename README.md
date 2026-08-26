@@ -1,7 +1,8 @@
 # Infield Media Toolchain
 
 This repository promotes verified upstream media tools into a small,
-versioned, signed installer payload for [Infield](https://github.com/Howard-Starfield/Infield).
+versioned, signed installer payload for [Infield](https://github.com/Howard-Starfield/Infield)
+and [LinkedVault](https://github.com/Howard-Starfield/LinkVault-Linkedin-Learning-Courses-Downloader).
 It contains **no executable binaries**. GitHub Release assets contain the
 reviewed distribution.
 
@@ -11,7 +12,7 @@ The initial target is `windows-x86_64` and has four installable files:
 - `yt_dlp`, sourced from the official yt-dlp standalone release; and
 - `deno`, sourced from the official Deno release.
 
-Infield treats `ffmpeg` and `ffprobe` as **media-core**, and `yt_dlp` plus
+Consumers treat `ffmpeg` and `ffprobe` as **media-core**, and `yt_dlp` plus
 `deno` as **web-media**. `web-media` is usable only when media-core is ready.
 
 ## What a release proves
@@ -36,8 +37,9 @@ Infield treats `ffmpeg` and `ffprobe` as **media-core**, and `yt_dlp` plus
    post-publication read failure; it cannot create or change release state.
 
 The consumer-facing format is deliberately small and exact. See
-[docs/CONSUMER_CONTRACT.md](docs/CONSUMER_CONTRACT.md); it is the handoff
-contract for the Infield backend.
+[docs/CONSUMER_CONTRACT.md](docs/CONSUMER_CONTRACT.md) for the shared handoff
+contract. LinkedVault-specific install placement is documented in
+[docs/LINKEDVAULT_CONSUMER.md](docs/LINKEDVAULT_CONSUMER.md).
 
 Stable releases alone contain `manifest.json`, byte-identical to their signed
 versioned manifest, so GitHub's `releases/latest/download/manifest.json`
@@ -54,7 +56,7 @@ development endpoint.
 | `scripts/` | Standard-library Python validation, fetching, packaging, signing, and SBOM tools. |
 | `tests/` | Offline unit and packaging tests. |
 | `manifests/` | Structurally valid stable/canary examples; their signatures are illustrative. |
-| `docs/` | Consumer contract, security model, release runbook, and licensing records. |
+| `docs/` | Consumer contract, LinkedVault notes, security model, release runbook, and licensing records. |
 
 ## Local checks
 

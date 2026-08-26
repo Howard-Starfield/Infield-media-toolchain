@@ -51,20 +51,20 @@ V1_YT_DLP_ARTIFACT_ID = "yt-dlp-win64"
 V1_YT_DLP_SIGNATURE_KEY_PATH = "third_party/keys/yt-dlp-public.key"
 V1_YT_DLP_SIGNATURE_FINGERPRINT = "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
 V1_YT_DLP_SIGNATURE_URL = (
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/SHA2-256SUMS.sig"
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS.sig"
 )
 V1_UNSIGNED_UPSTREAM_ARTIFACTS = (
     ("media-core", "ffmpeg-lgpl-win64"),
     ("web-media", "deno-win64"),
 )
 V1_SOURCE_PACKAGE_LICENSES = {
-    "ffmpeg": "LGPL-2.1-or-later",
+    "ffmpeg": "LGPL-3.0-or-later",
     "yt-dlp": "Unlicense",
     "deno": "MIT",
 }
 V1_COMPONENT_FILE_LICENSE_CONCLUSIONS = {
-    "ffmpeg": "LGPL-2.1-or-later",
-    "ffprobe": "LGPL-2.1-or-later",
+    "ffmpeg": "LGPL-3.0-or-later",
+    "ffprobe": "LGPL-3.0-or-later",
     # The standalone is a PyInstaller bundle with third-party licenses listed
     # in the included THIRD_PARTY_LICENSES file.  v1 does not inventory those
     # embedded dependencies, so it cannot make a concluded executable claim.
@@ -72,7 +72,7 @@ V1_COMPONENT_FILE_LICENSE_CONCLUSIONS = {
     "deno": "MIT",
 }
 V1_COMPONENT_LICENSE_EXPRESSIONS = {
-    "media-core": "LGPL-2.1-or-later",
+    "media-core": "LGPL-3.0-or-later",
     "web-media": "Unlicense AND MIT",
 }
 V1_SPDX_LICENSE_IDS = frozenset(V1_SOURCE_PACKAGE_LICENSES.values())

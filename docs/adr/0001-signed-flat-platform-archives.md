@@ -6,10 +6,10 @@ Accepted.
 
 ## Context
 
-Infield needs one-click installation of media tools without putting binaries in
-application source control. Nested component archives would require a second
-untrusted extraction pass and obscure the exact executable paths the backend
-must validate.
+Infield and LinkedVault need one-click installation of media tools without
+putting binaries in application source control. Nested component archives would
+require a second untrusted extraction pass and obscure the exact executable
+paths each backend must validate.
 
 ## Decision
 
@@ -26,4 +26,4 @@ The backend has a single archive extraction boundary and can reason about
 media-core and web-media readiness from four concrete files. Manifest v1 is
 intentionally fixed to one `windows-x86_64` platform; adding another platform,
 changing component kinds, or changing canonicalization requires a new schema
-version and a coordinated Infield update.
+version and a coordinated consumer update.

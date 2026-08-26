@@ -23,7 +23,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
     def test_deno_v2_9_5_pin_uses_release_asset_and_tag_commit_license(self) -> None:
         config = load_json(ROOT / "config" / "sources.json")
         web_media = next(component for component in config["components"] if component["id"] == "web-media")
-        self.assertEqual(web_media["version"], "2026.07.04+deno.2.9.5")
+        self.assertEqual(web_media["version"], "2026.08.19+deno.2.9.5")
         platform = web_media["platforms"]["windows-x86_64"]
         deno = next(artifact for artifact in platform["artifacts"] if artifact["id"] == "deno-win64")
         self.assertEqual(
@@ -58,7 +58,7 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
         )
         self.assertEqual(
             yt_dlp_notices["sha256"],
-            "b085c65586a953cdb4b13c6390d63ec984d66912e4b6a19e66ba3582f2ed104b",
+            "d51ddc850afe142209f7c8571ca587e377f727e3f49baded547f4e165dbe1956",
         )
 
     def test_candidate_workflow_is_manual_signed_immutable_and_attested(self) -> None:

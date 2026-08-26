@@ -1,8 +1,9 @@
-# Infield manifest v1 consumer contract
+# Media toolchain manifest v1 consumer contract
 
-This is the compatibility seam for the Infield backend. Treat every failed
-check below as a hard, user-visible installation failure; never fall back to
-an unsigned, partially verified, or older untrusted artifact.
+This is the compatibility seam for consumer backends (Infield and LinkedVault).
+Treat every failed check below as a hard, user-visible installation failure;
+never fall back to an unsigned, partially verified, or older untrusted
+artifact.
 
 ## Manifest shape and signature
 
@@ -38,7 +39,7 @@ signature that is not exactly 64 decoded bytes must be rejected.
 present, is an unsigned 64-bit integer. Component paths and relative archive
 URLs use only ASCII letters, digits, `.`, `_`, `-`, and `/`; they reject empty,
 `.` or `..` segments, drive prefixes, backslashes, and traversal. The Python
-reference validator and Infield's Rust validator enforce the same rules.
+reference validator and each consumer's Rust validator enforce the same rules.
 For v1, component paths are stricter still: the only accepted paths are
 `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `bin/yt-dlp.exe`, and `bin/deno.exe`,
 matched to their respective kinds. Nested or alternative executable paths are
@@ -58,10 +59,10 @@ canonicalizer is `scripts/release_lib.py:canonical_manifest_payload`.
 ## Trust bootstrap and rotation
 
 The release workflow verifies the signature against the reviewed
-`keys/manifest-signing.pub` **Ed25519 PEM**. Infield does not consume that PEM
-at runtime: its Rust `TRUSTED_MANIFEST_KEYS` store must contain the matching
-`(key_id, base64(raw-32-byte-Ed25519-public-key))` tuple. Generate the exact
-entry from the reviewed PEM with:
+`keys/manifest-signing.pub` **Ed25519 PEM**. Consumers do not consume that PEM
+at runtime: each app's Rust `TRUSTED_MANIFEST_KEYS` store must contain the
+matching `(key_id, base64(raw-32-byte-Ed25519-public-key))` tuple. Generate the
+exact entry from the reviewed PEM with:
 
 ```bash
 python3 scripts/export_rust_public_key.py \
@@ -71,11 +72,11 @@ python3 scripts/export_rust_public_key.py \
 ```
 
 An independent reviewer must compare the command's PEM SHA-256 comment with
-the reviewed PEM hash before copying the tuple into Infield. Infield must not
-fetch a PEM, raw key, or key ID from the manifest, GitHub, or a redirect target.
-A key rotation is an Infield update that adds the new tuple before any manifest
-signed by it is offered. The old key remains accepted only for the documented
-overlap window.
+the reviewed PEM hash before copying the tuple into a consumer. Consumers must
+not fetch a PEM, raw key, or key ID from the manifest, GitHub, or a redirect
+target. A key rotation is a consumer app update that adds the new tuple before
+any manifest signed by it is offered. The old key remains accepted only for the
+documented overlap window.
 
 ## Channels and endpoint names
 
@@ -92,9 +93,9 @@ versioned manifest, and verifies its signature again. Canary publication sets
 Canary releases are prereleases and deliberately contain only
 `infield-media-toolchain-manifest-v<version>.json`; they never publish
 `manifest.json` and cannot be reached via GitHub's `releases/latest` endpoint.
-Testing one requires an explicitly configured development/test Infield endpoint
-for that versioned asset. A production Infield build must continue to use the
-stable endpoint.
+Testing one requires an explicitly configured development/test consumer
+endpoint for that versioned asset. Production consumer builds must continue to
+use the stable endpoint.
 
 ## Download and install procedure
 
@@ -117,10 +118,11 @@ stable endpoint.
 6. Atomically replace the installed version only after all checks succeed.
    Preserve the prior known-good installation for rollback.
 
-Readiness is derived by Infield, not encoded as another manifest field:
+Readiness is derived by the consumer, not encoded as another manifest field:
 `media-core` needs `ffmpeg` and `ffprobe`; `web-media` needs `yt_dlp`, `deno`,
 and a ready media-core. Do not expose web-media as installed if media-core is
-missing or mismatched.
+missing or mismatched. LinkedVault install-root guidance is in
+[LINKEDVAULT_CONSUMER.md](LINKEDVAULT_CONSUMER.md).
 
 ## Stable release ordering
 
